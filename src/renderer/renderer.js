@@ -1,0 +1,389 @@
+'use strict';
+
+(() => {
+  const { t } = globalThis.GameTrackerI18n;
+  const { relativeTime } = globalThis.GameTrackerRelativeTime;
+  const $ = (id) => document.getElementById(id);
+  const all = (selector) => Array.from(document.querySelectorAll(selector));
+  const api = window.api;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const CHOICES = {
+    language: ['en', 'tr'],
+    theme: ['system', 'dark', 'light', 'black', 'midnight', 'sepia'],
+    accent: ['green', 'blue', 'purple', 'orange', 'pink'],
+    density: ['comfortable', 'compact'],
+    textSize: ['small', 'normal', 'large'],
+    corners: ['square', 'normal', 'round'],
+  };
+  const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts'];
+  const CHECKS = ['autoRefresh', 'background', 'startWithWindows'];
+  const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
+  const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
+
+  const state = { data: null, view: 'games', filter: 'all', text: '', sort: 'updated', results: null, open: null, busy: false, entered: false };
+  const lang = () => state.data.settings.language;
+  const tr = (key, params) => t(lang(), key, params);
+  const ago = (date) => relativeTime(date, new Date(), lang());
+  const day = (date) => new Intl.DateTimeFormat(lang(), { dateStyle: 'long' }).format(new Date(date));
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(label, onClick, className) {
+    const node = el('button', className, label);
+    node.type = 'button';
+    node.addEventListener('click', onClick);
+    return node;
+  }
+
+  function picture(src, className) {
+    const img = el('img', className);
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.classList.add('broken'));
+    if (src) img.src = src;
+    else img.classList.add('broken');
+    return img;
+  }
+
+  function toast(message) {
+    if (!state.data.settings.toasts) return;
+    const node = el('div', 'toast', message);
+    $('toasts').append(node);
+    setTimeout(() => node.remove(), 4000);
+  }
+
+  // One long request at a time, with a line saying what is going on.
+  async function run(statusKey, work) {
+    if (state.busy) return;
+    state.busy = true;
+    $('status').textContent = tr(statusKey);
+    all('#import-button, #refresh-button').forEach((b) => { b.disabled = true; });
+    try {
+      $('status').textContent = (await work()) || '';
+    } catch (err) {
+      $('status').textContent = tr('status.failed');
+    } finally {
+      state.busy = false;
+      all('#import-button, #refresh-button').forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  function setData(data) {
+    state.data = data;
+    render();
+  }
+
+  const latest = (game) => (game.patches[0] ? game.patches[0].date : '');
+
+  function shownGames() {
+    const needle = state.text.trim().toLocaleLowerCase(lang());
+    return state.data.games
+      .filter((g) => (state.filter !== 'new' || g.isNew) && (state.filter !== 'installed' || g.installed))
+      .filter((g) => !needle || g.name.toLocaleLowerCase(lang()).includes(needle))
+      .sort((a, b) => (b.pinned - a.pinned)
+        || (state.sort === 'updated' ? latest(b).localeCompare(latest(a)) : 0)
+        || a.name.localeCompare(b.name, lang()));
+  }
+
+  function count(node, value) {
+    const from = Number(node.textContent) || 0;
+    const { countUp, animations } = state.data.settings;
+    if (!countUp || !animations || from === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      node.textContent = String(value);
+      return;
+    }
+    const start = performance.now();
+    const step = (time) => {
+      const part = Math.min(1, Math.max(0, (time - start) / 500));
+      node.textContent = String(Math.round(from + (value - from) * part));
+      if (part < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function removeButton(game) {
+    const node = button(tr('card.remove'), async () => {
+      if (!node.dataset.armed) {
+        node.dataset.armed = 'yes';
+        node.textContent = tr('card.confirmRemove');
+        node.classList.add('danger');
+        setTimeout(() => {
+          delete node.dataset.armed;
+          node.textContent = tr('card.remove');
+          node.classList.remove('danger');
+        }, 3000);
+        return;
+      }
+      setData(await api.removeGame(game.appId));
+    });
+    return node;
+  }
+
+  function card(game) {
+    const item = el('li', game.isNew ? 'card is-new' : 'card');
+    const art = el('div', 'art');
+    art.append(picture(game.image, 'cover'));
+    if (game.isNew) art.append(el('span', 'badge', tr('card.new')));
+    const body = el('div', 'card-body');
+    body.append(el('h3', '', game.name));
+    let line = tr(game.checkedAt ? 'card.noPatch' : 'card.checking');
+    if (game.patches[0]) line = tr('card.lastPatch', { when: ago(latest(game)) });
+    body.append(el('p', 'when', line));
+    if (game.patches[0]) body.append(el('p', 'patch-title', game.patches[0].title));
+    if (game.installed && game.installed.updatedAt) body.append(el('p', 'help', tr('card.installed', { when: ago(game.installed.updatedAt) })));
+    if (game.error) body.append(el('p', 'error-text', tr('card.failed', { error: game.error })));
+    const actions = el('div', 'card-actions');
+    actions.append(button(tr('card.details'), () => openDetails(game.appId), 'primary'));
+    if (game.isNew) actions.append(button(tr('card.seen'), async () => setData(await api.markSeen(game.appId))));
+    actions.append(
+      button(tr(game.pinned ? 'card.unpin' : 'card.pin'), async () => setData(await api.togglePin(game.appId)), game.pinned ? 'active' : ''),
+      removeButton(game),
+    );
+    body.append(actions);
+    item.append(art, body);
+    return item;
+  }
+
+  function renderGames() {
+    const games = state.data.games;
+    const week = Date.now() - 7 * DAY_MS;
+    count($('sum-games'), games.length);
+    count($('sum-new'), games.filter((g) => g.isNew).length);
+    count($('sum-week'), games.reduce((sum, g) => sum + g.patches.filter((p) => Date.parse(p.date) >= week).length, 0));
+    const shown = shownGames();
+    $('empty-games').hidden = shown.length > 0;
+    $('empty-games').textContent = tr(games.length ? 'empty.filter' : 'empty.games');
+    // The entrance plays for the first cards only, not on every redraw.
+    $('cards').classList.toggle('enter', !state.entered);
+    $('cards').replaceChildren(...shown.map(card));
+    if (shown.length) state.entered = true;
+  }
+
+  function renderActivity() {
+    const since = Date.now() - 90 * DAY_MS;
+    const items = state.data.games
+      .flatMap((g) => g.patches.filter((p) => Date.parse(p.date) >= since).map((p) => ({ game: g, patch: p })))
+      .sort((a, b) => b.patch.date.localeCompare(a.patch.date));
+    const view = $('view-activity');
+    view.replaceChildren();
+    if (!items.length) view.append(el('p', 'help', tr('empty.activity')));
+    let group = '';
+    let list = null;
+    for (const { game, patch } of items) {
+      const label = day(patch.date);
+      if (label !== group) {
+        group = label;
+        list = el('ul', 'feed panel');
+        view.append(el('h2', '', label), list);
+      }
+      const row = el('li');
+      const open = button('', () => openDetails(game.appId), 'feed-row');
+      const words = el('span', 'feed-text');
+      words.append(el('strong', '', game.name), el('span', '', patch.title));
+      open.append(picture(game.image, 'thumb'), words);
+      if (patch.date > game.seenAt) open.append(el('span', 'badge', tr('card.new')));
+      row.append(open);
+      list.append(row);
+    }
+  }
+
+  function noteList(items) {
+    if (!items.length) return [el('p', 'help', tr('details.none'))];
+    return items.map((item, index) => {
+      const box = el('details', 'note');
+      box.open = index === 0;
+      box.append(el('summary', '', `${day(item.date)} · ${item.title}`), el('p', 'note-text', item.text));
+      if (item.url) box.append(button(tr('details.open'), () => api.openUrl(item.url)));
+      return box;
+    });
+  }
+
+  function fillDetails() {
+    const game = state.data.games.find((g) => g.appId === state.open);
+    if (!game) {
+      $('details').close();
+      return;
+    }
+    $('details-title').textContent = game.name;
+    $('details-body').replaceChildren(
+      button(tr('card.store'), () => api.openUrl(`https://store.steampowered.com/app/${game.appId}/`)),
+      el('h3', '', tr('details.patches')), ...noteList(game.patches),
+      el('h3', '', tr('details.news')), ...noteList(game.news),
+    );
+  }
+
+  async function openDetails(appId) {
+    state.open = appId;
+    fillDetails();
+    $('details').showModal();
+    const game = state.data.games.find((g) => g.appId === appId);
+    if (game && game.isNew) setData(await api.markSeen(appId));
+  }
+
+  function renderResults() {
+    $('results-panel').hidden = state.results === null;
+    if (state.results === null) return;
+    const rows = state.results.map((found) => {
+      const row = el('li', 'result');
+      const tracked = state.data.games.some((g) => g.appId === found.appId);
+      const add = button(tr(tracked ? 'search.tracked' : 'search.add'), async () => {
+        add.disabled = true;
+        await run('status.checking', async () => setData(await api.addGame(found)));
+      }, tracked ? '' : 'primary');
+      add.disabled = tracked;
+      row.append(picture(found.image, 'thumb'), el('span', 'result-name', found.name), add);
+      return row;
+    });
+    $('results').replaceChildren(...(rows.length ? rows : [el('li', 'help', tr('search.none'))]));
+  }
+
+  function field(key) {
+    const label = el('label', 'field');
+    const select = el('select');
+    select.id = `set-${key}`;
+    for (const value of CHOICES[key]) {
+      const option = el('option', '', key === 'language' ? LANGUAGE_NAMES[value] : tr(`${key}.${value}`));
+      option.value = value;
+      select.append(option);
+    }
+    select.value = state.data.settings[key];
+    select.addEventListener('change', () => save({ [key]: select.value }));
+    label.append(el('span', '', tr(`settings.${key}`)), select);
+    return label;
+  }
+
+  function toggle(key) {
+    const label = el('label', 'switch');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.id = `set-${key}`;
+    box.checked = state.data.settings[key] === true;
+    box.addEventListener('change', () => save({ [key]: box.checked }));
+    label.append(box, el('span', '', tr(`settings.${key}`)));
+    return label;
+  }
+
+  function hoursField() {
+    const label = el('label', 'field');
+    const select = el('select');
+    select.id = 'set-checkHours';
+    for (const hours of [1, 3, 6, 12, 24]) {
+      const option = el('option', '', String(hours));
+      option.value = String(hours);
+      select.append(option);
+    }
+    select.value = String(state.data.settings.checkHours);
+    select.disabled = !state.data.settings.background;
+    select.addEventListener('change', () => save({ checkHours: Number(select.value) }));
+    label.append(el('span', '', tr('settings.checkHours')), select);
+    return label;
+  }
+
+  function renderSettings() {
+    const focused = document.activeElement && document.activeElement.id;
+    $('choices').replaceChildren(...Object.keys(CHOICES).map(field));
+    $('effects').replaceChildren(...EFFECTS.map(toggle));
+    $('checks').replaceChildren(...CHECKS.map(toggle), hoursField());
+    if (focused && focused.startsWith('set-')) $(focused).focus();
+  }
+
+  function applyLooks() {
+    const s = state.data.settings;
+    const palette = s.theme === 'system' ? (lightQuery.matches ? 'light' : 'dark') : s.theme;
+    const root = document.documentElement.dataset;
+    root.palette = palette;
+    root.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
+    for (const key of ['accent', 'density', 'corners']) root[key] = s[key];
+    root.text = s.textSize;
+    root.effects = s.animations ? 'on' : 'off';
+    root.stagger = s.stagger ? 'on' : 'off';
+    document.documentElement.lang = s.language;
+  }
+
+  function showTopButton() {
+    $('top-button').hidden = !(state.data && state.data.settings.topButton && window.scrollY > 400);
+  }
+
+  function render() {
+    applyLooks();
+    for (const node of all('[data-i18n]')) node.textContent = tr(node.dataset.i18n);
+    for (const node of all('[data-i18n-placeholder]')) node.placeholder = tr(node.dataset.i18nPlaceholder);
+    for (const node of all('[data-i18n-title]')) node.title = tr(node.dataset.i18nTitle);
+    document.title = tr('app.title');
+    for (const node of all('[data-view]')) node.classList.toggle('active', node.dataset.view === state.view);
+    for (const node of all('[data-filter]')) node.classList.toggle('active', node.dataset.filter === state.filter);
+    for (const name of ['games', 'activity', 'settings']) $(`view-${name}`).hidden = name !== state.view;
+    renderGames();
+    renderActivity();
+    renderSettings();
+    renderResults();
+    if ($('details').open) fillDetails();
+    showTopButton();
+  }
+
+  const save = async (patch) => setData(await api.saveSettings(patch));
+
+  const refresh = () => run('status.checking', async () => {
+    const { fresh, data } = await api.refreshAll();
+    setData(data);
+    toast(fresh.length ? tr('toast.fresh', { names: fresh.slice(0, 4).join(', ') }) : tr('toast.checked'));
+  });
+
+  // Returns the problem to leave on the status line, if any.
+  async function importGames() {
+    const result = await api.importInstalled();
+    if (result.error) return tr(`error.${result.error}`);
+    setData(result.data);
+    toast(tr('toast.imported', { count: result.added }));
+    return '';
+  }
+
+  function wire() {
+    $('search-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const query = $('search-input').value.trim();
+      if (!query) return;
+      run('status.searching', async () => {
+        state.results = await api.search(query);
+        renderResults();
+      });
+    });
+    $('results-close').addEventListener('click', () => { state.results = null; renderResults(); });
+    $('import-button').addEventListener('click', () => run('status.importing', importGames));
+    $('refresh-button').addEventListener('click', refresh);
+    for (const node of all('[data-view]')) node.addEventListener('click', () => { state.view = node.dataset.view; render(); });
+    for (const node of all('[data-filter]')) node.addEventListener('click', () => { state.filter = node.dataset.filter; render(); });
+    $('filter-input').addEventListener('input', () => { state.text = $('filter-input').value; renderGames(); });
+    $('sort-select').addEventListener('change', () => { state.sort = $('sort-select').value; renderGames(); });
+    $('seen-all').addEventListener('click', async () => setData(await api.markSeen()));
+    $('export-button').addEventListener('click', async () => {
+      const result = await api.exportBackup();
+      if (!result.canceled) toast(tr('toast.saved'));
+    });
+    $('restore-button').addEventListener('click', async () => {
+      const result = await api.importBackup();
+      if (result.error) $('status').textContent = tr(`error.${result.error}`);
+      if (result.data) {
+        setData(result.data);
+        toast(tr('toast.restored'));
+      }
+    });
+    $('details-close').addEventListener('click', () => $('details').close());
+    $('top-button').addEventListener('click', () => window.scrollTo({ top: 0, behavior: state.data.settings.animations ? 'smooth' : 'auto' }));
+    window.addEventListener('scroll', showTopButton, { passive: true });
+    lightQuery.addEventListener('change', applyLooks);
+    api.onChanged(async () => setData(await api.getState()));
+  }
+
+  api.getState().then((data) => {
+    wire();
+    setData(data);
+    if (data.settings.autoRefresh && data.games.length) refresh();
+  });
+})();

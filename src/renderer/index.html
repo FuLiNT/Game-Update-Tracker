@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://shared.akamai.steamstatic.com https://shared.fastly.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Game Update Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1 data-i18n="app.title"></h1>
+    <nav class="tabs">
+      <button type="button" data-view="games" data-i18n="view.games"></button>
+      <button type="button" data-view="activity" data-i18n="view.activity"></button>
+      <button type="button" data-view="settings" data-i18n="view.settings"></button>
+    </nav>
+  </header>
+
+  <form id="search-form" class="toolbar">
+    <input id="search-input" type="search" maxlength="200" autocomplete="off" data-i18n-placeholder="search.placeholder">
+    <button type="submit" data-i18n="search.button"></button>
+    <button type="button" id="import-button" data-i18n="action.import"></button>
+    <button type="button" id="refresh-button" class="primary" data-i18n="action.refresh"></button>
+  </form>
+
+  <section id="results-panel" class="panel" hidden>
+    <div class="results-head"><button type="button" id="results-close" data-i18n="search.close"></button></div>
+    <ul id="results" class="results"></ul>
+  </section>
+
+  <div id="status" class="status" role="status"></div>
+
+  <main id="view-games">
+    <div class="summary">
+      <div class="stat"><strong id="sum-games">0</strong><span data-i18n="summary.games"></span></div>
+      <div class="stat"><strong id="sum-new">0</strong><span data-i18n="summary.new"></span></div>
+      <div class="stat"><strong id="sum-week">0</strong><span data-i18n="summary.week"></span></div>
+    </div>
+    <div class="toolbar">
+      <div class="segmented">
+        <button type="button" data-filter="all" data-i18n="filter.all"></button>
+        <button type="button" data-filter="new" data-i18n="filter.new"></button>
+        <button type="button" data-filter="installed" data-i18n="filter.installed"></button>
+      </div>
+      <input id="filter-input" type="search" data-i18n-placeholder="filter.text">
+      <label class="inline"><span data-i18n="sort.label"></span>
+        <select id="sort-select">
+          <option value="updated" data-i18n="sort.updated"></option>
+          <option value="name" data-i18n="sort.name"></option>
+        </select>
+      </label>
+      <button type="button" id="seen-all" data-i18n="action.seenAll"></button>
+    </div>
+    <p id="empty-games" class="help" hidden></p>
+    <ul id="cards" class="cards"></ul>
+  </main>
+
+  <main id="view-activity" hidden></main>
+
+  <main id="view-settings" class="settings" hidden>
+    <section class="panel">
+      <h2 data-i18n="settings.appearance"></h2>
+      <div id="choices" class="fields"></div>
+    </section>
+    <section class="panel">
+      <h2 data-i18n="settings.effects"></h2>
+      <div id="effects" class="switches"></div>
+    </section>
+    <section class="panel">
+      <h2 data-i18n="settings.checks"></h2>
+      <div id="checks" class="switches"></div>
+    </section>
+    <section class="panel">
+      <h2 data-i18n="settings.backup"></h2>
+      <div class="row">
+        <button type="button" id="export-button" data-i18n="settings.export"></button>
+        <button type="button" id="restore-button" data-i18n="settings.import"></button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="details">
+    <header class="row">
+      <h2 id="details-title"></h2>
+      <button type="button" id="details-close" data-i18n="details.close"></button>
+    </header>
+    <div id="details-body"></div>
+  </dialog>
+
+  <button type="button" id="top-button" data-i18n-title="top.button" hidden>↑</button>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="../shared/locales/en.js"></script>
+  <script src="../shared/locales/tr.js"></script>
+  <script src="../shared/i18n.js"></script>
+  <script src="../shared/relativeTime.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

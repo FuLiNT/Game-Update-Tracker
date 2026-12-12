@@ -1,0 +1,26 @@
+{
+  "name": "game-update-tracker",
+  "version": "0.1.0",
+  "description": "Shows when your Steam games were last patched and what changed.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.gameupdatetracker.app",
+    "productName": "Game Update Tracker",
+    "files": ["src/**", "package.json"],
+    "directories": { "output": "dist" },
+    "forceCodeSigning": false,
+    "win": { "target": "portable", "icon": "src/assets/icon.png", "signExecutable": false },
+    "compression": "maximum",
+    "electronLanguages": ["en-US", "tr"]
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}
