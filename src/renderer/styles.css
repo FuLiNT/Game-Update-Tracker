@@ -141,6 +141,13 @@ dialog header { justify-content: space-between; }
 #palette input { width: 100%; }
 #palette li button { width: 100%; display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; text-align: left; }
 
+#note-search { width: 100%; margin-bottom: 12px; }
+.game-options { margin: 12px 0; }
+.game-options input[type="search"] { width: 100%; margin-bottom: 8px; }
+.note summary .source { margin-left: 8px; }
+.welcome { text-align: center; }
+.welcome .row { justify-content: center; flex-wrap: wrap; }
+
 #top-button { position: fixed; right: 20px; bottom: 20px; width: 44px; height: 44px; border-radius: 50%; padding: 0; }
 #toasts { position: fixed; left: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
 .toast { background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r); padding: 10px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }

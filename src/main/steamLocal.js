@@ -57,4 +57,16 @@ function workshopIds(appId, libraries) {
   return Array.from(ids);
 }
 
-module.exports = { steamRoot, libraryFolders, workshopIds };
+/** The id of the account last signed in on this computer, or null. */
+function steamUserId(root) {
+  try {
+    const text = fs.readFileSync(path.join(root, 'config', 'loginusers.vdf'), 'utf8');
+    const users = [...text.matchAll(/"(\d{17})"\s*\{([^}]*)\}/g)];
+    const recent = users.find((u) => /"MostRecent"\s+"1"/i.test(u[2])) || users[0];
+    return recent ? recent[1] : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+module.exports = { steamRoot, libraryFolders, workshopIds, steamUserId };

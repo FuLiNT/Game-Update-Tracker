@@ -14,6 +14,8 @@ Farklı oyun uygulamalarındaki oyunlarına en son ne zaman yama geldiğini ve n
 - İstersen tepside kalır ve yeni yamaları bildirir.
 - Kartları basılı tutup sürükleyerek kendi sıranı yap, oyun sabitle veya sessize al, uygulamaya göre süz.
 - Haftalık yama grafiği ve komut paleti (Ctrl+K).
+- Steam istek listeni ekle, kayıtlı yama notlarında ara, bir oyunun notlarının nereden geleceğini seç.
+- Oyun bazında yalnız büyük güncellemeleri bildirt veya tek tek uyarı yerine haftalık özet al.
 - Temalar, vurgu renkleri, açılıp kapanabilen efektler, yedek alma ve geri yükleme.
 
 ## Bilgiler nereden geliyor
@@ -50,6 +52,8 @@ Oyunlar ve ayarlar `%APPDATA%\game-update-tracker\tracker-data.json` dosyasında
 
 ## Bilinen sınırlar
 
+- "Büyük güncelleme" mi "küçük düzeltme" mi olduğu yalnız başlığa bakılarak belirlenir; yanılabilir.
+- İstek listesi herkese açık olmalıdır ve 50'şer oyun eklenir.
 - Etiketli yama notu olmayan oyunlarda başlığa göre seçim yanlış çıkabilir. Ayarlar'dan kapatılabilir.
 - Notu olmayan Epic ve Xbox oyunlarında tek işaret yüklü sürümün değişmesidir; Steam'de karşılığı olmayan EA, Ubisoft ve Rockstar oyunlarında bir şey görünmez.
 - Epic, GOG, EA, Ubisoft, Rockstar, Xbox ve Battle.net yüklü oyun tespiti yalnız örnek dosyalarla denendi.

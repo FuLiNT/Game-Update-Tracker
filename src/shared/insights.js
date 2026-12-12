@@ -3,6 +3,9 @@
 // Small calculations the window needs, kept apart so they can be tested.
 (() => {
   const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  // A hotfix, or the third part of a version number (1.8.14). A date such as 26.11.2026 is not one.
+  const MINOR_TITLE = /hot-?fix|\bminor\b|\bsmall (patch|update)|bug ?fix|maintenance|micro-?patch|\b\d{1,3}\.\d{1,3}\.[1-9]\d{0,2}\b/i;
+  const isMinor = (title) => MINOR_TITLE.test(title);
 
   /**
    * How well `query` matches `text`: higher is better, null when its letters are not all
@@ -36,6 +39,23 @@
     return counts;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { fuzzy, weekCounts };
-  else globalThis.GameTrackerInsights = { fuzzy, weekCounts };
+  /** Stored notes that mention `query`, newest first, with the words around the match. */
+  function searchNotes(games, query, limit = 50) {
+    const needle = query.trim().toLocaleLowerCase();
+    if (needle.length < 2) return [];
+    const found = [];
+    for (const game of games) {
+      for (const item of [...game.patches, ...game.news]) {
+        const at = item.text.toLocaleLowerCase().indexOf(needle);
+        if (at < 0 && !item.title.toLocaleLowerCase().includes(needle)) continue;
+        const snippet = at < 0 ? '' : item.text.slice(Math.max(0, at - 60), at + needle.length + 60).replace(/\s+/g, ' ').trim();
+        found.push({ game, item, snippet });
+      }
+    }
+    return found.sort((a, b) => b.item.date.localeCompare(a.item.date)).slice(0, limit);
+  }
+
+  const shared = { fuzzy, weekCounts, searchNotes, isMinor };
+  if (typeof module !== 'undefined' && module.exports) module.exports = shared;
+  else globalThis.GameTrackerInsights = shared;
 })();

@@ -3,11 +3,13 @@
 // What counts as "new": a patch note, or for Epic a changed version, after the last time
 // the person looked.
 
+const { isMinor } = require('../shared/insights');
+
 function newGame({ id, source, appId, name, image, feed }, now) {
   const stamp = now.toISOString();
   const game = {
     id, source, appId: appId || 0, name, image: image || '', version: '', versionAt: '', addedAt: stamp, seenAt: stamp, checkedAt: '', error: '',
-    pinned: false, muted: false, guessed: false, feed: '', patches: [], news: [], installed: null,
+    pinned: false, muted: false, majorOnly: false, noteSource: '', guessed: false, feed: '', patches: [], news: [], installed: null,
   };
   if (feed) game.feed = feed;
   return game;

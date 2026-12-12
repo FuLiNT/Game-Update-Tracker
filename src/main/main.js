@@ -10,7 +10,7 @@ const { createStore } = require('./store');
 const { createHandlers } = require('./handlers');
 const { createFetchWithTimeout } = require('./fetchWithTimeout');
 const { createRateLimitedFetch } = require('./rateLimit');
-const { steamRoot, libraryFolders } = require('./steamLocal');
+const { steamRoot, libraryFolders, steamUserId } = require('./steamLocal');
 const { installedGames, riotInstalled, epicInstalled } = require('./installed');
 const launchers = require('./launchers');
 const { loadWindowState, saveWindowState } = require('./windowState');
@@ -96,6 +96,10 @@ function start() {
     fetchFn: createRateLimitedFetch(createFetchWithTimeout()),
     now: () => new Date(),
     openExternal: (url) => shell.openExternal(url),
+    findSteamUser: () => {
+      const root = steamRoot();
+      return root ? steamUserId(root) : null;
+    },
     findInstalled: () => {
       const root = steamRoot();
       const programData = process.env.ProgramData || 'C:\\ProgramData';
@@ -121,11 +125,14 @@ function start() {
   async function backgroundCheck() {
     const { fresh, data } = await handlers.refreshAll();
     if (win) win.webContents.send(CHANGED_EVENT);
-    if (fresh.length && tray) {
-      const more = fresh.length > 4 ? ` +${fresh.length - 4}` : '';
+    // With the weekly summary on, single alerts are held back.
+    const weekly = data.settings.weeklyDigest;
+    const names = weekly ? await handlers.digest() : fresh;
+    if (names.length && tray) {
+      const more = names.length > 4 ? ` +${names.length - 4}` : '';
       tray.displayBalloon({
-        title: t(data.settings.language, 'notify.title', { count: fresh.length }),
-        content: fresh.slice(0, 4).join(', ') + more,
+        title: t(data.settings.language, weekly ? 'notify.weekly' : 'notify.title', { count: names.length }),
+        content: names.slice(0, 4).join(', ') + more,
         iconType: 'info',
       });
     }
@@ -170,7 +177,7 @@ function start() {
   const applySettings = (settings) => { applyBackground(settings); applyLoginItem(settings); };
   const handle = (name, fn) => ipcMain.handle(CHANNELS[name], (_event, ...args) => fn(...args));
 
-  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'toggleMute', 'setOrder', 'openUrl']) {
+  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'toggleMute', 'toggleMajorOnly', 'setNoteSource', 'importWishlist', 'foundInstalled', 'setOrder', 'openUrl']) {
     handle(name, (...args) => handlers[name](...args));
   }
   handle('saveSettings', async (patch) => {

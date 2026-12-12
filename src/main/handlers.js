@@ -6,6 +6,7 @@ const SOURCES = require('./sources');
 const feeds = require('./sources/feed');
 const itch = require('./sources/itch');
 const tracker = require('./tracker');
+const { isMinor } = require('../shared/insights');
 const { sanitize } = require('./store');
 
 const HOSTS = new Set([
@@ -15,6 +16,9 @@ const HOSTS = new Set([
 const header = (appId) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
 const plainName = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const PARALLEL = 4;
+// One import asks the store about each game, so a long wishlist comes in over several.
+const WISHLIST_STEP = 50;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * @param {object} deps
@@ -24,11 +28,13 @@ const PARALLEL = 4;
  * @param {(url: string) => Promise<any>} deps.openExternal
  * @param {() => object[]|null} deps.findInstalled installed games, or null without Steam
  */
-function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
+function createHandlers({ store, fetchFn, now, openExternal, findInstalled, findSteamUser = () => null }) {
   const net = { fetch: fetchFn };
 
   // Where a game's full notes live, for the button that opens them in the browser.
   function pageOf(game, lang) {
+    // Notes chosen by hand: their page is that source's, not the launcher's.
+    if (game.noteSource) return game.noteSource.startsWith('steam:') ? `https://store.steampowered.com/app/${game.noteSource.slice(6)}/` : '';
     const own = SOURCES.of(game.source);
     if (own && own.page) return own.page(game, lang);
     return game.appId ? `https://store.steampowered.com/app/${game.appId}/` : '';
@@ -54,10 +60,13 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
 
   /** This game's news from wherever it is published, or null when nowhere is. */
   async function newsOf(game, settings) {
+    const chosen = game.noteSource;
+    if (chosen && !chosen.startsWith('steam:')) return feeds.fetchNews(chosen, net);
     const own = SOURCES.of(game.source);
-    if (own && own.news) return own.news(game, settings.language, net);
-    if (game.appId) {
-      const news = await steam.fetchNews(game.appId, net);
+    if (!chosen && own && own.news) return own.news(game, settings.language, net);
+    const appId = chosen ? Number(chosen.slice(6)) : game.appId;
+    if (appId) {
+      const news = await steam.fetchNews(appId, net);
       return settings.titleFallback ? tracker.guessPatches(news) : news;
     }
     return game.source === 'xbox' ? feeds.xboxNews(game.name, net) : null;
@@ -83,7 +92,8 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
         change((data) => replace(data, id, (before) => {
           if (!news) return { ...before, error };
           const after = tracker.applyNews(before, news, now());
-          if (!after.muted && tracker.freshPatches(before, after).length) fresh.push(after.name);
+          const patched = tracker.freshPatches(before, after).filter((p) => !after.majorOnly || !isMinor(p.title));
+          if (!after.muted && patched.length) fresh.push(after.name);
           return after;
         }));
       }
@@ -243,6 +253,74 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
 
     async togglePin(id) {
       return change((data) => replace(data, id, (g) => ({ ...g, pinned: !g.pinned })));
+    },
+
+    async toggleMajorOnly(id) {
+      return change((data) => replace(data, id, (g) => ({ ...g, majorOnly: !g.majorOnly })));
+    },
+
+    /** A Steam game (link or number) or a feed address to read this game's notes from; '' undoes it. */
+    async setNoteSource(id, value) {
+      const wanted = String(value || '').trim().slice(0, 500);
+      let noteSource = '';
+      if (wanted) {
+        const appId = steam.appIdFromInput(wanted);
+        if (appId) noteSource = `steam:${appId}`;
+        else if (/^https:\/\//i.test(wanted) && await feeds.read(wanted, net).then(() => true, () => false)) noteSource = wanted;
+        else return { error: 'BAD_SOURCE' };
+      }
+      // Starting over, so the other source's old notes are neither shown nor announced.
+      change((data) => replace(data, id, (g) => ({
+        ...g, noteSource, patches: [], news: [], guessed: false, checkedAt: '', error: '', seenAt: now().toISOString(),
+        image: g.image || (noteSource.startsWith('steam:') ? header(noteSource.slice(6)) : ''),
+      })));
+      await check([id]);
+      return { data: view(store.load()) };
+    },
+
+    async importWishlist() {
+      const user = findSteamUser();
+      if (!user) return { error: 'NO_STEAM_USER' };
+      const res = await fetchFn(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${user}`);
+      if (!res.ok) throw new Error(`Steam answered ${res.status}`);
+      const body = await res.json();
+      const items = (body && body.response && body.response.items) || [];
+      // A private wishlist answers just like an empty one.
+      if (!items.length) return { error: 'EMPTY_WISHLIST' };
+      const have = new Set(store.load().games.map((g) => g.id));
+      const rank = (i) => i.priority || Number.MAX_SAFE_INTEGER;
+      const wanted = [...items].sort((a, b) => rank(a) - rank(b))
+        .filter((i) => Number.isInteger(i.appid) && i.appid > 0 && !have.has(`steam:${i.appid}`));
+      const records = [];
+      for (const { appid } of wanted.slice(0, WISHLIST_STEP)) {
+        const info = await steam.appInfo(appid, net).catch(() => null);
+        if (info) records.push({ id: `steam:${appid}`, source: 'steam', appId: appid, name: info.name, image: info.image || header(appid) });
+      }
+      change((data) => {
+        for (const record of records) {
+          if (!data.games.some((g) => g.id === record.id)) data.games.push(tracker.newGame(record, now()));
+        }
+      });
+      await check(records.map((r) => r.id));
+      return { added: records.length, left: Math.max(0, wanted.length - WISHLIST_STEP), data: view(store.load()) };
+    },
+
+    /** How many installed games each launcher has, for the first screen. */
+    async foundInstalled() {
+      const counts = {};
+      for (const { source } of findInstalled() || []) counts[source] = (counts[source] || 0) + 1;
+      return counts;
+    },
+
+    /** Once a week: the names of the games patched in it. Otherwise nothing. */
+    async digest() {
+      const data = store.load();
+      const since = Date.parse(data.digestAt);
+      if (since && now().getTime() - since < WEEK_MS) return [];
+      change((d) => { d.digestAt = now().toISOString(); });
+      if (!since) return [];
+      const recent = (p, g) => Date.parse(p.date) > since && (!g.majorOnly || !isMinor(p.title));
+      return data.games.filter((g) => !g.muted && g.patches.some((p) => recent(p, g))).map((g) => g.name);
     },
 
     async saveSettings(patch) {

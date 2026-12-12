@@ -17,7 +17,7 @@ const CHOICES = {
 };
 const SWITCHES = {
   background: false, startWithWindows: false, autoRefresh: true, toasts: true,
-  animations: true, stagger: true, countUp: true, topButton: true, chart: true, titleFallback: true,
+  animations: true, stagger: true, countUp: true, topButton: true, chart: true, titleFallback: true, weeklyDigest: false,
 };
 // The first choice of each list is its default.
 const DEFAULT_SETTINGS = Object.freeze({
@@ -61,6 +61,8 @@ function cleanGame(raw) {
     pinned: raw.pinned === true,
     muted: raw.muted === true,
     guessed: raw.guessed === true,
+    majorOnly: raw.majorOnly === true,
+    noteSource: /^steam:[1-9]\d{0,8}$/.test(raw.noteSource) ? raw.noteSource : web(raw.noteSource),
     feed: web(raw.feed),
     patches: cleanItems(raw.patches),
     news: cleanItems(raw.news),
@@ -91,7 +93,11 @@ function sanitize(raw) {
     if (!identity || games.has(identity.id)) continue;
     games.set(identity.id, cleanGame({ ...game, ...identity }));
   }
-  return { settings: cleanSettings(isObject(raw) ? raw.settings : null), games: Array.from(games.values()) };
+  return {
+    settings: cleanSettings(isObject(raw) ? raw.settings : null),
+    digestAt: date(isObject(raw) ? raw.digestAt : ''),
+    games: Array.from(games.values()),
+  };
 }
 
 function createStore(file) {

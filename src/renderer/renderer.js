@@ -3,11 +3,12 @@
 (() => {
   const { t } = globalThis.GameTrackerI18n;
   const { relativeTime } = globalThis.GameTrackerRelativeTime;
-  const { fuzzy, weekCounts } = globalThis.GameTrackerInsights;
+  const { fuzzy, weekCounts, searchNotes, isMinor } = globalThis.GameTrackerInsights;
   const $ = (id) => document.getElementById(id);
   const all = (selector) => Array.from(document.querySelectorAll(selector));
   const api = window.api;
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const LONG_BUTTONS = '#import-button, #refresh-button, #wishlist-button, #welcome-import, #welcome-wishlist';
 
   const CHOICES = {
     language: ['en', 'tr'],
@@ -18,7 +19,7 @@
     corners: ['square', 'normal', 'round'],
   };
   const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts', 'chart'];
-  const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows'];
+  const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows', 'weeklyDigest'];
   const SOURCE_NAMES = {
     steam: 'Steam', riot: 'Riot', epic: 'Epic', blizzard: 'Battle.net', gog: 'GOG', xbox: 'Xbox', ea: 'EA',
     ubisoft: 'Ubisoft', rockstar: 'Rockstar', minecraft: 'Minecraft', itch: 'itch.io', rss: 'RSS',
@@ -26,7 +27,7 @@
   const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
-  const state = { data: null, view: 'games', filter: 'all', source: 'all', text: '', results: null, open: null, busy: false, entered: false };
+  const state = { data: null, view: 'games', filter: 'all', source: 'all', text: '', results: null, open: null, busy: false, entered: false, query: '', found: null };
   const lang = () => state.data.settings.language;
   const tr = (key, params) => t(lang(), key, params);
   const ago = (date) => relativeTime(date, new Date(), lang());
@@ -69,14 +70,14 @@
     if (state.busy) return;
     state.busy = true;
     $('status').textContent = tr(statusKey);
-    all('#import-button, #refresh-button').forEach((b) => { b.disabled = true; });
+    all(LONG_BUTTONS).forEach((b) => { b.disabled = true; });
     try {
       $('status').textContent = (await work()) || '';
     } catch (err) {
       $('status').textContent = tr('status.failed');
     } finally {
       state.busy = false;
-      all('#import-button, #refresh-button').forEach((b) => { b.disabled = false; });
+      all(LONG_BUTTONS).forEach((b) => { b.disabled = false; });
     }
   }
 
@@ -189,7 +190,7 @@
     const body = el('div', 'card-body');
     body.append(el('span', 'source', SOURCE_NAMES[game.source]), el('h3', '', game.name));
     let line = tr(game.checkedAt ? 'card.noPatch' : 'card.checking');
-    if (game.checkedAt && ['epic', 'ea', 'ubisoft', 'rockstar'].includes(game.source) && !game.appId) line = tr('card.noSource');
+    if (game.checkedAt && ['epic', 'ea', 'ubisoft', 'rockstar'].includes(game.source) && !game.appId && !game.noteSource) line = tr('card.noSource');
     if (game.patches[0]) line = tr('card.lastPatch', { when: ago(game.patches[0].date) });
     body.append(el('p', 'when', line));
     if (game.versionAt) body.append(el('p', 'patch-title', tr('card.newVersion', { version: game.version, when: ago(game.versionAt) })));
@@ -217,12 +218,25 @@
     count($('sum-new'), games.filter((g) => g.isNew).length);
     count($('sum-week'), games.reduce((sum, g) => sum + g.patches.filter((p) => Date.parse(p.date) >= week).length, 0));
     const shown = shownGames();
-    $('empty-games').hidden = shown.length > 0;
-    $('empty-games').textContent = tr(games.length ? 'empty.filter' : 'empty.games');
+    $('empty-games').hidden = shown.length > 0 || !games.length;
+    $('empty-games').textContent = tr('empty.filter');
+    renderWelcome(!games.length);
     // The entrance plays for the first cards only, not on every redraw.
     $('cards').classList.toggle('enter', !state.entered);
     $('cards').replaceChildren(...shown.map(card));
     if (shown.length) state.entered = true;
+  }
+
+  // Shown until there is a first game: what was found here and how to add it.
+  function renderWelcome(empty) {
+    $('welcome').hidden = !empty;
+    if (!empty) return;
+    const found = Object.entries(state.found || {});
+    $('welcome-found').textContent = found.length
+      ? tr('welcome.found', { list: found.map(([source, n]) => `${SOURCE_NAMES[source]} ${n}`).join(', ') })
+      : (state.found ? tr('welcome.nothing') : '');
+    if (state.found) return;
+    api.foundInstalled().then((counts) => { state.found = counts; renderGames(); });
   }
 
   // Patches per week for the last twelve weeks, as an SVG so no inline styles are needed.
@@ -261,6 +275,7 @@
       ...state.data.games.map((g) => ({ label: g.name, kind: SOURCE_NAMES[g.source], run: () => openDetails(g.id) })),
       { label: tr('action.refresh'), run: refresh },
       { label: tr('action.import'), run: () => run('status.importing', importGames) },
+      { label: tr('action.wishlist'), run: () => run('status.importing', importWishlist) },
       { label: tr('action.seenAll'), run: async () => setData(await api.markSeen()) },
       ...['games', 'activity', 'settings'].map((v) => ({ label: tr(`view.${v}`), run: go(v) })),
       ...CHOICES.theme.map((v) => ({ label: `${tr('settings.theme')}: ${tr(`theme.${v}`)}`, run: () => save({ theme: v }) })),
@@ -338,8 +353,12 @@
     const items = state.data.games
       .flatMap((g) => g.patches.filter((p) => Date.parse(p.date) >= since).map((p) => ({ game: g, patch: p })))
       .sort((a, b) => b.patch.date.localeCompare(a.patch.date));
-    const view = $('view-activity');
+    const view = $('activity-list');
     view.replaceChildren();
+    if (state.query.trim().length > 1) {
+      renderMatches(view);
+      return;
+    }
     if (state.data.settings.chart && state.data.games.length) view.append(chart());
     if (!items.length) view.append(el('p', 'help', tr('empty.activity')));
     let group = '';
@@ -362,12 +381,59 @@
     }
   }
 
+  function renderMatches(view) {
+    const matches = searchNotes(state.data.games, state.query);
+    if (!matches.length) view.append(el('p', 'help', tr('search.none')));
+    const list = el('ul', 'feed panel');
+    for (const { game, item, snippet } of matches) {
+      const row = el('li');
+      const open = button('', () => openDetails(game.id), 'feed-row');
+      const words = el('span', 'feed-text');
+      words.append(el('strong', '', `${game.name} · ${day(item.date)}`), el('span', '', item.title), el('span', 'help', snippet));
+      open.append(picture(game.image, 'thumb'), words);
+      row.append(open);
+      list.append(row);
+    }
+    if (matches.length) view.append(list);
+  }
+
+  // Where this game's notes come from, and whether small fixes are announced.
+  function gameOptions(game) {
+    const box = el('div', 'game-options');
+    const major = el('label', 'switch');
+    const check = el('input');
+    check.type = 'checkbox';
+    check.checked = game.majorOnly;
+    check.addEventListener('change', async () => setData(await api.toggleMajorOnly(game.id)));
+    major.append(check, el('span', '', tr('details.majorOnly')));
+    const chooser = el('details', 'note');
+    const input = el('input');
+    input.type = 'search';
+    input.maxLength = 500;
+    input.placeholder = tr('details.sourcePlaceholder');
+    input.value = game.noteSource.startsWith('steam:') ? game.noteSource.slice(6) : game.noteSource;
+    const problem = el('p', 'error-text');
+    const apply = async (value) => {
+      const result = await api.setNoteSource(game.id, value);
+      if (result.error) problem.textContent = tr(`error.${result.error}`);
+      else setData(result.data);
+    };
+    const row = el('div', 'row');
+    row.append(button(tr('details.sourceSave'), () => apply(input.value), 'primary'));
+    if (game.noteSource) row.append(button(tr('details.sourceReset'), () => apply('')));
+    chooser.append(el('summary', '', tr('details.source')), el('p', 'help', tr('details.sourceHelp')), input, row, problem);
+    box.append(major, chooser);
+    return box;
+  }
+
   function noteList(items) {
     if (!items.length) return [el('p', 'help', tr('details.none'))];
     return items.map((item, index) => {
       const box = el('details', 'note');
       box.open = index === 0;
-      box.append(el('summary', '', `${day(item.date)} · ${item.title}`), el('p', 'note-text', item.text));
+      const summary = el('summary', '', `${day(item.date)} · ${item.title}`);
+      if (isMinor(item.title)) summary.append(el('span', 'source', tr('details.minor')));
+      box.append(summary, el('p', 'note-text', item.text));
       if (item.url) box.append(button(tr('details.open'), () => api.openUrl(item.url)));
       return box;
     });
@@ -382,11 +448,20 @@
     $('details-title').textContent = game.name;
     $('details-body').replaceChildren(
       ...(game.page ? [button(tr('card.store'), () => api.openUrl(game.page))] : []),
+      gameOptions(game),
       el('h3', '', tr('details.patches')),
       ...(game.guessed ? [el('p', 'help', tr('details.guessed'))] : []),
       ...noteList(game.patches),
       el('h3', '', tr('details.news')), ...noteList(game.news),
     );
+  }
+
+  async function importWishlist() {
+    const result = await api.importWishlist();
+    if (result.error) return tr(`error.${result.error}`);
+    setData(result.data);
+    toast(tr('toast.imported', { count: result.added }));
+    return result.left ? tr('status.wishlistLeft', { count: result.left }) : '';
   }
 
   async function openDetails(id) {
@@ -533,6 +608,10 @@
     });
     $('results-close').addEventListener('click', () => { state.results = null; renderResults(); });
     $('import-button').addEventListener('click', () => run('status.importing', importGames));
+    $('welcome-import').addEventListener('click', () => run('status.importing', importGames));
+    for (const id of ['wishlist-button', 'welcome-wishlist']) $(id).addEventListener('click', () => run('status.importing', importWishlist));
+    $('welcome-search').addEventListener('click', () => $('search-input').focus());
+    $('note-search').addEventListener('input', () => { state.query = $('note-search').value; renderActivity(); });
     $('refresh-button').addEventListener('click', refresh);
     for (const node of all('[data-view]')) node.addEventListener('click', () => { state.view = node.dataset.view; render(); });
     for (const node of all('[data-filter]')) node.addEventListener('click', () => { state.filter = node.dataset.filter; render(); });

@@ -44,7 +44,7 @@ test('sanitize keeps only known fields and valid values', () => {
       null,
     ],
   });
-  assert.deepStrictEqual(Object.keys(out), ['settings', 'games']);
+  assert.deepStrictEqual(Object.keys(out), ['settings', 'digestAt', 'games']);
   assert.strictEqual(out.settings.language, 'en');
   assert.strictEqual(out.settings.theme, 'midnight');
   assert.strictEqual(out.settings.checkHours, DEFAULT_SETTINGS.checkHours);

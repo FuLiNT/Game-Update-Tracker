@@ -55,10 +55,23 @@
       <button type="button" id="seen-all" data-i18n="action.seenAll"></button>
     </div>
     <p id="empty-games" class="help" hidden></p>
+    <section id="welcome" class="panel welcome" hidden>
+      <h2 data-i18n="welcome.title"></h2>
+      <p data-i18n="welcome.text"></p>
+      <p id="welcome-found" class="help"></p>
+      <div class="row">
+        <button type="button" id="welcome-import" class="primary" data-i18n="action.import"></button>
+        <button type="button" id="welcome-wishlist" data-i18n="action.wishlist"></button>
+        <button type="button" id="welcome-search" data-i18n="welcome.search"></button>
+      </div>
+    </section>
     <ul id="cards" class="cards"></ul>
   </main>
 
-  <main id="view-activity" hidden></main>
+  <main id="view-activity" hidden>
+    <input id="note-search" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="notes.search">
+    <div id="activity-list"></div>
+  </main>
 
   <main id="view-settings" class="settings" hidden>
     <section class="panel">
@@ -72,6 +85,13 @@
     <section class="panel">
       <h2 data-i18n="settings.checks"></h2>
       <div id="checks" class="switches"></div>
+    </section>
+    <section class="panel">
+      <h2 data-i18n="settings.wishlist"></h2>
+      <p class="help" data-i18n="settings.wishlistHelp"></p>
+      <div class="row">
+        <button type="button" id="wishlist-button" data-i18n="action.wishlist"></button>
+      </div>
     </section>
     <section class="panel">
       <h2 data-i18n="settings.backup"></h2>
