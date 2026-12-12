@@ -40,9 +40,17 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled, find
     return game.appId ? `https://store.steampowered.com/app/${game.appId}/` : '';
   }
 
+  // The address that starts an installed game, built only from the checked id; or ''.
+  function playUrl(game) {
+    if (!game.installed) return '';
+    if (game.source === 'steam') return `steam://rungameid/${game.appId}`;
+    if (game.source === 'epic') return `com.epicgames.launcher://apps/${game.id.slice(5)}?action=launch&silent=true`;
+    return '';
+  }
+
   const view = (data) => ({
     ...data,
-    games: data.games.map((g) => ({ ...g, isNew: tracker.isNew(g), page: pageOf(g, data.settings.language) })),
+    games: data.games.map((g) => ({ ...g, isNew: tracker.isNew(g), page: pageOf(g, data.settings.language), canPlay: playUrl(g) !== '' })),
   });
 
   // Load, change, save with no await between, so two requests cannot undo each other.
@@ -253,6 +261,20 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled, find
 
     async togglePin(id) {
       return change((data) => replace(data, id, (g) => ({ ...g, pinned: !g.pinned })));
+    },
+
+    async play(id) {
+      const game = store.load().games.find((g) => g.id === id);
+      const url = game ? playUrl(game) : '';
+      if (url) await openExternal(url);
+    },
+
+    /** Undo a removal. The record goes back through the same whitelist as a backup. */
+    async restoreGame(record, index) {
+      return change((data) => {
+        if (!record || data.games.some((g) => g.id === record.id)) return;
+        data.games.splice(Number.isInteger(index) && index >= 0 ? index : data.games.length, 0, record);
+      });
     },
 
     async toggleMajorOnly(id) {

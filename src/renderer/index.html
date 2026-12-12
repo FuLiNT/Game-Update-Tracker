@@ -6,8 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game Update Tracker</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="effects.css">
 </head>
 <body>
+  <canvas id="particles" aria-hidden="true"></canvas>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <div id="progress" aria-hidden="true" hidden></div>
   <header class="app-header">
     <h1 data-i18n="app.title"></h1>
     <nav class="tabs">
@@ -32,6 +36,7 @@
   <div id="status" class="status" role="status"></div>
 
   <main id="view-games">
+    <section id="hero" class="hero" hidden></section>
     <div class="summary">
       <div class="stat"><strong id="sum-games">0</strong><span data-i18n="summary.games"></span></div>
       <div class="stat"><strong id="sum-new">0</strong><span data-i18n="summary.new"></span></div>
@@ -110,6 +115,18 @@
     <div id="details-body"></div>
   </dialog>
 
+  <dialog id="help-dialog">
+    <h2 data-i18n="help.title"></h2>
+    <dl>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd data-i18n="help.views"></dd>
+      <dt><kbd>/</kbd></dt><dd data-i18n="help.search"></dd>
+      <dt><kbd>R</kbd></dt><dd data-i18n="action.refresh"></dd>
+      <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd data-i18n="help.palette"></dd>
+      <dt><kbd>?</kbd></dt><dd data-i18n="help.title"></dd>
+      <dt><kbd>Esc</kbd></dt><dd data-i18n="details.close"></dd>
+    </dl>
+  </dialog>
+
   <dialog id="palette">
     <input id="palette-input" type="search" autocomplete="off" data-i18n-placeholder="palette.placeholder">
     <ul id="palette-list"></ul>
@@ -123,6 +140,7 @@
   <script src="../shared/i18n.js"></script>
   <script src="../shared/relativeTime.js"></script>
   <script src="../shared/insights.js"></script>
+  <script src="effects.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

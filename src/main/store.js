@@ -14,10 +14,12 @@ const CHOICES = {
   corners: ['normal', 'square', 'round'],
   checkHours: [6, 1, 3, 12, 24],
   sort: ['updated', 'name', 'custom'],
+  layout: ['grid', 'list', 'large'],
 };
 const SWITCHES = {
   background: false, startWithWindows: false, autoRefresh: true, toasts: true,
   animations: true, stagger: true, countUp: true, topButton: true, chart: true, titleFallback: true, weeklyDigest: false,
+  tilt: true, spotlight: true, aurora: true, particles: true, glass: true, zoom: true, shimmer: true, glow: true, confetti: true, ripple: true, hero: true, progress: true, freshness: true, richNotes: true, stats: true,
 };
 // The first choice of each list is its default.
 const DEFAULT_SETTINGS = Object.freeze({

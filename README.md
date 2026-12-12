@@ -16,7 +16,9 @@ A Windows desktop app that shows when your games were last patched and what chan
 - Imports the games installed on your PC and shows when they were last updated there.
 - Stays in the tray if you want, and notifies you about new patches.
 - Drag the cards into your own order, pin or mute games, filter by launcher.
-- A weekly patch chart and a command palette (Ctrl+K).
+- A weekly patch chart, statistics and a command palette (Ctrl+K). Press ? for the shortcuts.
+- Grid, list or large-card layout, a latest-patch banner and many effects, each with its own switch.
+- Start installed Steam and Epic games; undo a removal.
 - Add your Steam wishlist, search the stored patch notes, and choose where a game's notes come from.
 - Per game, be told only about big updates; or get one weekly summary instead.
 - Themes, accent colours, switchable effects, backup and restore.

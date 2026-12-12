@@ -13,7 +13,9 @@ Farklı oyun uygulamalarındaki oyunlarına en son ne zaman yama geldiğini ve n
 - Bilgisayarında yüklü oyunları içe aktarır ve orada ne zaman güncellendiklerini gösterir.
 - İstersen tepside kalır ve yeni yamaları bildirir.
 - Kartları basılı tutup sürükleyerek kendi sıranı yap, oyun sabitle veya sessize al, uygulamaya göre süz.
-- Haftalık yama grafiği ve komut paleti (Ctrl+K).
+- Haftalık yama grafiği, istatistikler ve komut paleti (Ctrl+K). Kısayollar için ? tuşu.
+- Izgara, liste veya büyük kart düzeni, son yama afişi ve her biri ayrı açılıp kapanan efektler.
+- Yüklü Steam ve Epic oyunlarını başlatma; kaldırmayı geri alma.
 - Steam istek listeni ekle, kayıtlı yama notlarında ara, bir oyunun notlarının nereden geleceğini seç.
 - Oyun bazında yalnız büyük güncellemeleri bildirt veya tek tek uyarı yerine haftalık özet al.
 - Temalar, vurgu renkleri, açılıp kapanabilen efektler, yedek alma ve geri yükleme.

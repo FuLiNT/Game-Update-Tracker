@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
   setNoteSource: (id, value) => ipcRenderer.invoke('tracker:setNoteSource', id, value),
   importWishlist: () => ipcRenderer.invoke('tracker:importWishlist'),
   foundInstalled: () => ipcRenderer.invoke('tracker:foundInstalled'),
+  play: (id) => ipcRenderer.invoke('tracker:play', id),
+  restoreGame: (record, index) => ipcRenderer.invoke('tracker:restoreGame', record, index),
   setOrder: (ids) => ipcRenderer.invoke('tracker:setOrder', ids),
   saveSettings: (patch) => ipcRenderer.invoke('tracker:saveSettings', patch),
   openUrl: (url) => ipcRenderer.invoke('tracker:openUrl', url),

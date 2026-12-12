@@ -55,7 +55,37 @@
     return found.sort((a, b) => b.item.date.localeCompare(a.item.date)).slice(0, limit);
   }
 
-  const shared = { fuzzy, weekCounts, searchNotes, isMinor };
+  /** Plain patch notes as headings, bullet points and paragraphs. */
+  function parseNotes(text) {
+    return String(text || '').split('\n').map((raw) => raw.trim()).filter(Boolean).map((line) => {
+      if (/^#{1,6}\s*/.test(line)) return { type: 'h', text: line.replace(/^#{1,6}\s*/, '') };
+      if (/^[-•*]\s+/.test(line)) return { type: 'li', text: line.replace(/^[-•*]\s+/, '') };
+      if (line.length <= 60 && line.endsWith(':')) return { type: 'h', text: line.slice(0, -1) };
+      return { type: 'p', text: line };
+    });
+  }
+
+  /** 1 for a patch today, falling to 0 after sixty days. */
+  function freshness(date, now) {
+    const age = (now - Date.parse(date)) / (24 * 60 * 60 * 1000);
+    return Number.isNaN(age) ? 0 : Math.round(Math.min(1, Math.max(0, 1 - age / 60)) * 100) / 100;
+  }
+
+  /** Patches of the last ninety days per launcher and per game, and who has been silent longest. */
+  function stats(games, now, top = 5) {
+    const day = 24 * 60 * 60 * 1000;
+    const recent = (g) => g.patches.filter((p) => now - Date.parse(p.date) < 90 * day).length;
+    const bySource = new Map();
+    for (const g of games) if (recent(g)) bySource.set(g.source, (bySource.get(g.source) || 0) + recent(g));
+    const ranked = (rows) => rows.sort((a, b) => b[1] - a[1]).slice(0, top);
+    return {
+      bySource: ranked([...bySource]),
+      busiest: ranked(games.filter(recent).map((g) => [g.name, recent(g)])),
+      quiet: ranked(games.filter((g) => g.patches.length).map((g) => [g.name, Math.floor((now - Math.max(...g.patches.map((p) => Date.parse(p.date)))) / day)])),
+    };
+  }
+
+  const shared = { fuzzy, weekCounts, searchNotes, isMinor, parseNotes, freshness, stats };
   if (typeof module !== 'undefined' && module.exports) module.exports = shared;
   else globalThis.GameTrackerInsights = shared;
 })();

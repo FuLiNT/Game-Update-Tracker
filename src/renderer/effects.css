@@ -1,0 +1,99 @@
+/* Every effect hangs off a data attribute that its setting switches on. */
+
+#particles, #confetti { position: fixed; inset: 0; pointer-events: none; }
+#particles { z-index: -1; }
+#confetti { z-index: 50; }
+
+#progress { position: fixed; left: 0; right: 0; top: 0; height: 3px; overflow: hidden; z-index: 40; }
+#progress::after { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: sweep 1.1s linear infinite; }
+@keyframes sweep { from { left: -35%; } to { left: 100%; } }
+
+/* Aurora: two soft washes of the accent that wander behind everything. */
+:root[data-aurora="on"] body::before {
+  content: ""; position: fixed; inset: -20%; z-index: -2; pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 20% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(35% 40% at 80% 70%, color-mix(in srgb, var(--accent-dark) 26%, transparent), transparent 70%);
+  animation: wander 24s ease-in-out infinite alternate;
+}
+@keyframes wander { to { transform: translate(6%, -4%) scale(1.08); } }
+
+:root[data-glass="on"] .panel,
+:root[data-glass="on"] .stat,
+:root[data-glass="on"] .card,
+:root[data-glass="on"] dialog { background: color-mix(in srgb, var(--panel) 74%, transparent); backdrop-filter: blur(14px); }
+
+/* Tilt and spotlight read the pointer position that effects.js writes on the card. */
+:root[data-tilt="on"] .card:hover { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35); }
+.card, .hero { position: relative; }
+:root[data-spotlight="on"] .card::after,
+:root[data-spotlight="on"] .hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%);
+}
+:root[data-spotlight="on"] .card:hover::after,
+:root[data-spotlight="on"] .hero:hover::after { opacity: 1; }
+
+:root[data-zoom="on"] .cover { transition: transform 0.5s ease, opacity 0.4s; }
+:root[data-zoom="on"] .card:hover .cover { transform: scale(1.07); }
+
+/* Pictures shine while they load, then fade in. */
+:root[data-shimmer="on"] .art.loading { background: linear-gradient(100deg, var(--panel-2) 30%, var(--border) 50%, var(--panel-2) 70%) 0 0 / 300% 100%; animation: shine 1.2s linear infinite; }
+:root[data-shimmer="on"] .art.loading .cover { opacity: 0; }
+@keyframes shine { to { background-position: -300% 0; } }
+
+:root[data-glow="on"] .card.is-new { animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 70%, transparent); } }
+
+button { position: relative; overflow: hidden; }
+.ripple { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: currentColor; opacity: 0.35; pointer-events: none; animation: ripple 0.6s ease-out forwards; }
+@keyframes ripple { to { transform: scale(22); opacity: 0; } }
+
+/* The hero: the latest patch, shown with its own artwork. */
+.hero { display: flex; align-items: flex-end; min-height: 240px; border-radius: var(--r); overflow: hidden; border: 1px solid var(--border); background: var(--panel); }
+.hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.hero-words { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 56px 20px 18px; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.88) 55%); }
+.hero-words h2 { margin: 0; font-size: 2.1em; line-height: 1.1; }
+.hero-words p { max-width: 70ch; }
+.hero-words button { align-self: flex-start; margin-top: 6px; }
+
+/* Freshness: a full bar was patched today, an empty one two months ago or more. */
+.freshness { height: 3px; background: var(--panel-2); }
+.freshness span { display: block; height: 100%; background: var(--accent); }
+:root[data-freshness="off"] .freshness { display: none; }
+
+/* Layouts */
+:root[data-layout="large"] .cards { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); }
+:root[data-layout="large"] .card h3 { font-size: 1.35em; }
+:root[data-layout="list"] .cards { grid-template-columns: 1fr; gap: 8px; }
+:root[data-layout="list"] .card { display: grid; grid-template-columns: 230px 1fr; }
+:root[data-layout="list"] .art { aspect-ratio: auto; height: 100%; min-height: 108px; grid-row: 1 / span 2; }
+:root[data-layout="list"] .freshness { grid-column: 2; }
+:root[data-layout="list"] .card-body { grid-column: 2; padding: 10px 14px; gap: 2px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.stats li { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; align-items: center; gap: 8px; padding: 3px 0; }
+.stats li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: grow 0.6s ease-out; }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* Patch notes with their headings and bullet points. */
+.rich { margin: 8px 0; overflow-wrap: anywhere; max-width: 78ch; }
+.rich h4 { margin: 14px 0 4px; font-size: 1.05em; color: var(--accent); }
+.rich ul { list-style: disc; padding-left: 20px; }
+.rich li { margin: 2px 0; }
+.rich p { margin: 6px 0; }
+
+.toast button { margin-left: 10px; padding: 2px 10px; }
+#help-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 12px 0 0; }
+#help-dialog dd { margin: 0; }
+kbd { border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 4px; padding: 1px 7px; font: inherit; }
+
+@media (max-width: 700px) {
+  :root[data-layout="large"] .cards { grid-template-columns: 1fr; }
+  :root[data-layout="list"] .card { grid-template-columns: 140px 1fr; }
+}
+
+#activity-list { display: flex; flex-direction: column; gap: 12px; }
+#effects { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 16px; }

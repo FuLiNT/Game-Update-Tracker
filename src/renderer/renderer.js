@@ -3,7 +3,8 @@
 (() => {
   const { t } = globalThis.GameTrackerI18n;
   const { relativeTime } = globalThis.GameTrackerRelativeTime;
-  const { fuzzy, weekCounts, searchNotes, isMinor } = globalThis.GameTrackerInsights;
+  const { fuzzy, weekCounts, searchNotes, isMinor, parseNotes, freshness, stats } = globalThis.GameTrackerInsights;
+  const effects = globalThis.GameTrackerEffects;
   const $ = (id) => document.getElementById(id);
   const all = (selector) => Array.from(document.querySelectorAll(selector));
   const api = window.api;
@@ -17,8 +18,10 @@
     density: ['comfortable', 'compact'],
     textSize: ['small', 'normal', 'large'],
     corners: ['square', 'normal', 'round'],
+    layout: ['grid', 'list', 'large'],
   };
-  const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts', 'chart'];
+  const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts', 'chart',
+    'tilt', 'spotlight', 'aurora', 'particles', 'glass', 'zoom', 'shimmer', 'glow', 'confetti', 'ripple', 'hero', 'progress', 'freshness', 'richNotes', 'stats'];
   const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows', 'weeklyDigest'];
   const SOURCE_NAMES = {
     steam: 'Steam', riot: 'Riot', epic: 'Epic', blizzard: 'Battle.net', gog: 'GOG', xbox: 'Xbox', ea: 'EA',
@@ -58,17 +61,20 @@
     return img;
   }
 
-  function toast(message) {
-    if (!state.data.settings.toasts) return;
+  // An undo has to be offered even when ordinary messages are switched off.
+  function toast(message, actionLabel, action) {
+    if (!state.data.settings.toasts && !action) return;
     const node = el('div', 'toast', message);
+    if (action) node.append(button(actionLabel, () => { node.remove(); action(); }));
     $('toasts').append(node);
-    setTimeout(() => node.remove(), 4000);
+    setTimeout(() => node.remove(), action ? 8000 : 4000);
   }
 
   // One long request at a time, with a line saying what is going on.
   async function run(statusKey, work) {
     if (state.busy) return;
     state.busy = true;
+    effects.busy(true);
     $('status').textContent = tr(statusKey);
     all(LONG_BUTTONS).forEach((b) => { b.disabled = true; });
     try {
@@ -77,6 +83,7 @@
       $('status').textContent = tr('status.failed');
     } finally {
       state.busy = false;
+      effects.busy(false);
       all(LONG_BUTTONS).forEach((b) => { b.disabled = false; });
     }
   }
@@ -164,28 +171,41 @@
     requestAnimationFrame(step);
   }
 
-  function removeButton(game) {
-    const node = button(tr('card.remove'), async () => {
-      if (!node.dataset.armed) {
-        node.dataset.armed = 'yes';
-        node.textContent = tr('card.confirmRemove');
-        node.classList.add('danger');
-        setTimeout(() => {
-          delete node.dataset.armed;
-          node.textContent = tr('card.remove');
-          node.classList.remove('danger');
-        }, 3000);
-        return;
-      }
-      setData(await api.removeGame(game.id));
-    });
-    return node;
+  async function remove(game) {
+    const index = state.data.games.findIndex((g) => g.id === game.id);
+    setData(await api.removeGame(game.id));
+    toast(tr('toast.removed', { name: game.name }), tr('toast.undo'), async () => setData(await api.restoreGame(game, index)));
+  }
+
+  // The frame shines until its picture has loaded or failed.
+  function artwork(game) {
+    const art = el('div', game.image ? 'art loading' : 'art');
+    const img = picture(game.image, 'cover');
+    for (const event of ['load', 'error']) img.addEventListener(event, () => art.classList.remove('loading'));
+    art.append(img);
+    return art;
+  }
+
+  const playButton = (game) => button(tr('card.play'), () => api.play(game.id));
+
+  // The most recently patched game, shown large.
+  function renderHero() {
+    const game = state.data.games.filter((g) => g.patches.length && !g.muted).sort((a, b) => latest(b).localeCompare(latest(a)))[0];
+    const show = state.data.settings.hero && Boolean(game);
+    $('hero').hidden = !show;
+    if (!show) return;
+    const words = el('div', 'hero-words');
+    words.append(el('h2', '', game.name), el('p', '', game.patches[0].title), el('p', '', tr('card.lastPatch', { when: ago(game.patches[0].date) })));
+    const row = el('div', 'row');
+    row.append(button(tr('card.details'), () => openDetails(game.id), 'primary'));
+    if (game.canPlay) row.append(playButton(game));
+    words.append(row);
+    $('hero').replaceChildren(picture(game.image), words);
   }
 
   function card(game) {
     const item = el('li', game.isNew ? 'card is-new' : 'card');
-    const art = el('div', 'art');
-    art.append(picture(game.image, 'cover'));
+    const art = artwork(game);
     if (game.isNew) art.append(el('span', 'badge', tr('card.new')));
     const body = el('div', 'card-body');
     body.append(el('span', 'source', SOURCE_NAMES[game.source]), el('h3', '', game.name));
@@ -199,14 +219,19 @@
     if (game.error) body.append(el('p', 'error-text', tr('card.failed', { error: game.error })));
     const actions = el('div', 'card-actions');
     actions.append(button(tr('card.details'), () => openDetails(game.id), 'primary'));
+    if (game.canPlay) actions.append(playButton(game));
     if (game.isNew) actions.append(button(tr('card.seen'), async () => setData(await api.markSeen(game.id))));
     actions.append(
       button(tr(game.pinned ? 'card.unpin' : 'card.pin'), async () => setData(await api.togglePin(game.id)), game.pinned ? 'active' : ''),
       button(tr(game.muted ? 'card.unmute' : 'card.mute'), async () => setData(await api.toggleMute(game.id)), game.muted ? 'active' : ''),
-      removeButton(game),
+      button(tr('card.remove'), () => remove(game)),
     );
     body.append(actions);
-    item.append(art, body);
+    const bar = el('div', 'freshness');
+    const fill = el('span');
+    fill.style.width = `${freshness(latest(game), Date.now()) * 100}%`;
+    bar.append(fill);
+    item.append(art, bar, body);
     draggable(item, game);
     return item;
   }
@@ -218,6 +243,7 @@
     count($('sum-new'), games.filter((g) => g.isNew).length);
     count($('sum-week'), games.reduce((sum, g) => sum + g.patches.filter((p) => Date.parse(p.date) >= week).length, 0));
     const shown = shownGames();
+    renderHero();
     $('empty-games').hidden = shown.length > 0 || !games.length;
     $('empty-games').textContent = tr('empty.filter');
     renderWelcome(!games.length);
@@ -262,6 +288,32 @@
     });
     const box = el('section', 'panel');
     box.append(el('h2', '', tr('chart.title')), picture);
+    return box;
+  }
+
+  function statsPanels() {
+    const found = stats(state.data.games, Date.now());
+    const box = el('div', 'stats');
+    const panel = (title, rows, label) => {
+      if (!rows.length) return;
+      const most = Math.max(1, ...rows.map((r) => r[1]));
+      const list = el('ul');
+      for (const [name, value] of rows) {
+        const item = el('li');
+        const meter = el('span', 'meter');
+        const fill = el('span');
+        fill.style.width = `${(value / most) * 100}%`;
+        meter.append(fill);
+        item.append(el('span', '', SOURCE_NAMES[name] || name), meter, el('span', 'help', label(value)));
+        list.append(item);
+      }
+      const section = el('section', 'panel');
+      section.append(el('h2', '', tr(title)), list);
+      box.append(section);
+    };
+    panel('stats.busiest', found.busiest, String);
+    panel('stats.quiet', found.quiet, (days) => tr('stats.days', { count: days }));
+    panel('stats.bySource', found.bySource, String);
     return box;
   }
 
@@ -360,6 +412,7 @@
       return;
     }
     if (state.data.settings.chart && state.data.games.length) view.append(chart());
+    if (state.data.settings.stats && state.data.games.length) view.append(statsPanels());
     if (!items.length) view.append(el('p', 'help', tr('empty.activity')));
     let group = '';
     let list = null;
@@ -426,6 +479,22 @@
     return box;
   }
 
+  function noteBody(text) {
+    if (!state.data.settings.richNotes) return el('p', 'note-text', text);
+    const box = el('div', 'rich');
+    let list = null;
+    for (const block of parseNotes(text)) {
+      if (block.type === 'li') {
+        if (!list) box.append(list = el('ul'));
+        list.append(el('li', '', block.text));
+      } else {
+        list = null;
+        box.append(el(block.type === 'h' ? 'h4' : 'p', '', block.text));
+      }
+    }
+    return box;
+  }
+
   function noteList(items) {
     if (!items.length) return [el('p', 'help', tr('details.none'))];
     return items.map((item, index) => {
@@ -433,7 +502,7 @@
       box.open = index === 0;
       const summary = el('summary', '', `${day(item.date)} · ${item.title}`);
       if (isMinor(item.title)) summary.append(el('span', 'source', tr('details.minor')));
-      box.append(summary, el('p', 'note-text', item.text));
+      box.append(summary, noteBody(item.text));
       if (item.url) box.append(button(tr('details.open'), () => api.openUrl(item.url)));
       return box;
     });
@@ -448,6 +517,7 @@
     $('details-title').textContent = game.name;
     $('details-body').replaceChildren(
       ...(game.page ? [button(tr('card.store'), () => api.openUrl(game.page))] : []),
+      ...(game.canPlay ? [playButton(game)] : []),
       gameOptions(game),
       el('h3', '', tr('details.patches')),
       ...(game.guessed ? [el('p', 'help', tr('details.guessed'))] : []),
@@ -547,6 +617,8 @@
     root.theme = palette === 'light' || palette === 'sepia' ? 'light' : 'dark';
     for (const key of ['accent', 'density', 'corners']) root[key] = s[key];
     root.text = s.textSize;
+    root.layout = s.layout;
+    effects.apply(s);
     root.effects = s.animations ? 'on' : 'off';
     root.stagger = s.stagger ? 'on' : 'off';
     document.documentElement.lang = s.language;
@@ -585,6 +657,7 @@
     const { fresh, data } = await api.refreshAll();
     setData(data);
     toast(fresh.length ? tr('toast.fresh', { names: fresh.slice(0, 4).join(', ') }) : tr('toast.checked'));
+    if (fresh.length) effects.confetti();
   });
 
   // Returns the problem to leave on the status line, if any.
@@ -594,6 +667,26 @@
     setData(result.data);
     toast(tr('toast.imported', { count: result.added }));
     return '';
+  }
+
+  function wireKeys() {
+    window.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || document.querySelector('dialog[open]')) return;
+      const view = { 1: 'games', 2: 'activity', 3: 'settings' }[event.key];
+      if (view) {
+        state.view = view;
+        render();
+      } else if (event.key === '/') {
+        event.preventDefault();
+        $('search-input').focus();
+      } else if (event.key === '?') {
+        $('help-dialog').showModal();
+      } else if (event.key.toLowerCase() === 'r') {
+        refresh();
+      }
+    });
+    $('help-dialog').addEventListener('click', (event) => { if (event.target === $('help-dialog')) $('help-dialog').close(); });
   }
 
   function wire() {
@@ -637,6 +730,7 @@
     lightQuery.addEventListener('change', applyLooks);
     api.onChanged(async () => setData(await api.getState()));
     wirePalette();
+    wireKeys();
   }
 
   api.getState().then((data) => {
