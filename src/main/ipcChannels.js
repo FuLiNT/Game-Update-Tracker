@@ -2,7 +2,7 @@
 
 const CHANNELS = Object.freeze(Object.fromEntries([
   'getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen',
-  'togglePin', 'saveSettings', 'openUrl', 'exportBackup', 'importBackup',
+  'togglePin', 'setOrder', 'saveSettings', 'openUrl', 'exportBackup', 'importBackup',
 ].map((name) => [name, `tracker:${name}`])));
 
 const CHANGED_EVENT = 'tracker:changed';

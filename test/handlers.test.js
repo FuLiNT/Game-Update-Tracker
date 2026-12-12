@@ -181,3 +181,17 @@ test('an Epic game that is also on Steam takes its patch notes from there', asyn
   const { data } = await handlers.importInstalled();
   assert.deepStrictEqual([data.games[0].appId, data.games[0].patches.length], [7, 1]);
 });
+
+test('setOrder keeps the dragged order; games it does not name stay at the end', async () => {
+  const { handlers } = setup();
+  for (const id of [1, 2, 3]) await handlers.addGame({ id: `steam:${id}`, name: `G${id}` });
+  const data = await handlers.setOrder(['steam:3', 'nope', 'steam:1']);
+  assert.deepStrictEqual(data.games.map((g) => g.id), ['steam:3', 'steam:1', 'steam:2']);
+  assert.deepStrictEqual((await handlers.setOrder('junk')).games.map((g) => g.id), ['steam:3', 'steam:1', 'steam:2']);
+});
+
+test('the chosen sort is remembered', async () => {
+  const { handlers } = setup();
+  assert.strictEqual((await handlers.getState()).settings.sort, 'updated');
+  assert.strictEqual((await handlers.saveSettings({ sort: 'custom' })).settings.sort, 'custom');
+});

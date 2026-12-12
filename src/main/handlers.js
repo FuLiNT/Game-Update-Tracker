@@ -199,6 +199,13 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       });
     },
 
+    /** The order the cards were dragged into. */
+    async setOrder(ids) {
+      const wanted = Array.isArray(ids) ? ids : [];
+      const rank = (g) => (wanted.includes(g.id) ? wanted.indexOf(g.id) : wanted.length);
+      return change((data) => { data.games.sort((a, b) => rank(a) - rank(b)); });
+    },
+
     async togglePin(id) {
       return change((data) => replace(data, id, (g) => ({ ...g, pinned: !g.pinned })));
     },

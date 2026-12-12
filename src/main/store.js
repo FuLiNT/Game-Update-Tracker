@@ -13,6 +13,7 @@ const CHOICES = {
   textSize: ['normal', 'small', 'large'],
   corners: ['normal', 'square', 'round'],
   checkHours: [6, 1, 3, 12, 24],
+  sort: ['updated', 'name', 'custom'],
 };
 const SWITCHES = {
   background: false, startWithWindows: false, autoRefresh: true, toasts: true,

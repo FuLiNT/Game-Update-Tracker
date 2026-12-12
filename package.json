@@ -1,22 +1,44 @@
 {
   "name": "game-update-tracker",
-  "version": "0.1.0",
-  "description": "Shows when your Steam games were last patched and what changed.",
+  "version": "1.0.0",
+  "description": "Shows when your Steam, Riot and Epic games were last patched and what changed.",
+  "author": "FuLiNT",
+  "keywords": [
+    "games",
+    "patch-notes",
+    "steam",
+    "riot-games",
+    "epic-games",
+    "update-tracker",
+    "electron"
+  ],
   "main": "src/main/main.js",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "start": "electron .",
     "dist": "electron-builder --win portable"
   },
   "build": {
     "appId": "com.gameupdatetracker.app",
     "productName": "Game Update Tracker",
-    "files": ["src/**", "package.json"],
-    "directories": { "output": "dist" },
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "forceCodeSigning": false,
-    "win": { "target": "portable", "icon": "src/assets/icon.png", "signExecutable": false },
+    "win": {
+      "target": "portable",
+      "icon": "src/assets/icon.png",
+      "signExecutable": false
+    },
     "compression": "maximum",
-    "electronLanguages": ["en-US", "tr"]
+    "electronLanguages": [
+      "en-US",
+      "tr"
+    ]
   },
   "license": "MIT",
   "devDependencies": {

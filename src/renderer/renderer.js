@@ -22,7 +22,7 @@
   const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
-  const state = { data: null, view: 'games', filter: 'all', source: 'all', text: '', sort: 'updated', results: null, open: null, busy: false, entered: false };
+  const state = { data: null, view: 'games', filter: 'all', source: 'all', text: '', results: null, open: null, busy: false, entered: false };
   const lang = () => state.data.settings.language;
   const tr = (key, params) => t(lang(), key, params);
   const ago = (date) => relativeTime(date, new Date(), lang());
@@ -45,6 +45,7 @@
   function picture(src, className) {
     const img = el('img', className);
     img.alt = '';
+    img.draggable = false;
     img.loading = 'lazy';
     img.addEventListener('error', () => img.classList.add('broken'));
     if (src) img.src = src;
@@ -85,15 +86,61 @@
     return game.versionAt > patch ? game.versionAt : patch;
   };
 
+  // Pinned games stay on top; "my order" is the order the games are stored in.
+  function sortGames(games) {
+    const { sort } = state.data.settings;
+    return [...games].sort((a, b) => (b.pinned - a.pinned)
+      || (sort === 'custom' ? 0 : (sort === 'updated' ? latest(b).localeCompare(latest(a)) : 0) || a.name.localeCompare(b.name, lang())));
+  }
+
   function shownGames() {
     const needle = state.text.trim().toLocaleLowerCase(lang());
-    return state.data.games
+    return sortGames(state.data.games
       .filter((g) => (state.filter !== 'new' || g.isNew) && (state.filter !== 'installed' || g.installed))
       .filter((g) => state.source === 'all' || g.source === state.source)
-      .filter((g) => !needle || g.name.toLocaleLowerCase(lang()).includes(needle))
-      .sort((a, b) => (b.pinned - a.pinned)
-        || (state.sort === 'updated' ? latest(b).localeCompare(latest(a)) : 0)
-        || a.name.localeCompare(b.name, lang()));
+      .filter((g) => !needle || g.name.toLocaleLowerCase(lang()).includes(needle)));
+  }
+
+  // Holding a card and dragging it onto another moves it there, starting from what is on screen.
+  let dragged = null;
+
+  async function moveGame(from, to) {
+    const ids = sortGames(state.data.games).map((g) => g.id);
+    const at = ids.indexOf(to);
+    if (from === to || at < 0 || !ids.includes(from)) return;
+    ids.splice(ids.indexOf(from), 1);
+    ids.splice(at, 0, from);
+    await api.setOrder(ids);
+    setData(await api.saveSettings({ sort: 'custom' }));
+  }
+
+  function draggable(item, game) {
+    item.draggable = true;
+    item.title = tr('card.dragHint');
+    const accepts = () => dragged && dragged.id !== game.id && dragged.pinned === game.pinned;
+    item.addEventListener('dragstart', (event) => {
+      dragged = game;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', game.id);
+      item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => {
+      dragged = null;
+      item.classList.remove('dragging');
+    });
+    item.addEventListener('dragover', (event) => {
+      if (!accepts()) return;
+      event.preventDefault();
+      item.classList.add('drop-target');
+    });
+    item.addEventListener('dragleave', (event) => {
+      if (!item.contains(event.relatedTarget)) item.classList.remove('drop-target');
+    });
+    item.addEventListener('drop', (event) => {
+      event.preventDefault();
+      item.classList.remove('drop-target');
+      if (accepts()) moveGame(dragged.id, game.id);
+    });
   }
 
   function count(node, value) {
@@ -154,6 +201,7 @@
     );
     body.append(actions);
     item.append(art, body);
+    draggable(item, game);
     return item;
   }
 
@@ -326,6 +374,7 @@
     for (const node of all('[data-view]')) node.classList.toggle('active', node.dataset.view === state.view);
     for (const node of all('[data-filter]')) node.classList.toggle('active', node.dataset.filter === state.filter);
     for (const name of ['games', 'activity', 'settings']) $(`view-${name}`).hidden = name !== state.view;
+    $('sort-select').value = state.data.settings.sort;
     renderGames();
     renderActivity();
     renderSettings();
@@ -372,7 +421,7 @@
     for (const node of all('[data-filter]')) node.addEventListener('click', () => { state.filter = node.dataset.filter; render(); });
     $('source-select').addEventListener('change', () => { state.source = $('source-select').value; renderGames(); });
     $('filter-input').addEventListener('input', () => { state.text = $('filter-input').value; renderGames(); });
-    $('sort-select').addEventListener('change', () => { state.sort = $('sort-select').value; renderGames(); });
+    $('sort-select').addEventListener('change', () => save({ sort: $('sort-select').value }));
     $('seen-all').addEventListener('click', async () => setData(await api.markSeen()));
     $('export-button').addEventListener('click', async () => {
       const result = await api.exportBackup();

@@ -161,7 +161,7 @@ function start() {
   const applySettings = (settings) => { applyBackground(settings); applyLoginItem(settings); };
   const handle = (name, fn) => ipcMain.handle(CHANNELS[name], (_event, ...args) => fn(...args));
 
-  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'openUrl']) {
+  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'setOrder', 'openUrl']) {
     handle(name, (...args) => handlers[name](...args));
   }
   handle('saveSettings', async (patch) => {
