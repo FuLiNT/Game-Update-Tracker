@@ -5,6 +5,7 @@ const { request, https } = require('./http');
 const { plainText } = require('./steam');
 
 const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_ENTRY = 100 * 1024;
 
 const decode = (raw) => String(raw || '')
   .replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1')
@@ -22,11 +23,21 @@ const words = (raw) => {
   return plainText(/&lt;/.test(text) ? text.replace(/&lt;/g, '<').replace(/&gt;/g, '>') : text);
 };
 
+// The entries, found in one pass: a single pattern over the whole feed would take minutes on
+// a large one whose entries are never closed.
+function entries(xml, tag) {
+  const open = new RegExp(`<${tag}[\\s>]`, 'i');
+  return xml.split(new RegExp(`</${tag}>`, 'i')).slice(0, -1).map((chunk) => {
+    const at = chunk.search(open);
+    return at < 0 ? '' : chunk.slice(at, at + MAX_ENTRY);
+  }).filter(Boolean);
+}
+
 function parse(xml) {
   const atom = /<feed[\s>]/i.test(xml);
   if (!atom && !/<(rss|rdf:RDF)[\s>]/i.test(xml)) throw new Error('Not an RSS or Atom feed');
   const tag = atom ? 'entry' : 'item';
-  const blocks = xml.match(new RegExp(`<${tag}[\\s>][\\s\\S]*?</${tag}>`, 'gi')) || [];
+  const blocks = entries(xml, tag);
   const head = blocks.length ? xml.slice(0, xml.indexOf(blocks[0])) : xml;
   const linkOf = (block) => {
     if (!atom) return decode(inside(block, 'link')).trim();

@@ -7,6 +7,8 @@
   let on = {};
 
   const moving = () => on.animations && !calm.matches;
+  // Out of sight, or behind another window when the person asked for that to count.
+  const idle = () => document.hidden || (on.pauseIdle && !document.hasFocus());
 
   // Cards lean toward the pointer and catch its light.
   let lit = null;
@@ -57,11 +59,16 @@
   let drift = [];
   let frame = 0;
   function particles() {
-    const wanted = on.particles && moving() && !document.hidden;
-    if (!wanted) {
+    if (!on.particles || !moving()) {
       cancelAnimationFrame(frame);
       frame = 0;
       canvas('particles').clearRect(0, 0, window.innerWidth, window.innerHeight);
+      return;
+    }
+    // Paused: the last picture stays.
+    if (idle()) {
+      cancelAnimationFrame(frame);
+      frame = 0;
       return;
     }
     if (frame) return;
@@ -114,13 +121,18 @@
     requestAnimationFrame(step);
   }
 
-  const SWITCHED = ['tilt', 'spotlight', 'aurora', 'glass', 'zoom', 'shimmer', 'glow', 'hero', 'freshness'];
+  const SWITCHED = ['tilt', 'spotlight', 'aurora', 'glass', 'zoom', 'shimmer', 'glow', 'hero', 'freshness', 'transitions'];
+
+  function rest() {
+    document.documentElement.dataset.idle = idle() ? 'on' : 'off';
+    particles();
+  }
 
   function apply(settings) {
     on = settings;
     for (const name of SWITCHED) document.documentElement.dataset[name] = settings[name] ? 'on' : 'off';
     if (lit && !settings.tilt && !settings.spotlight) release(lit);
-    particles();
+    rest();
   }
 
   function busy(working) {
@@ -129,7 +141,9 @@
 
   document.addEventListener('pointermove', track, { passive: true });
   document.addEventListener('pointerdown', ripple);
-  document.addEventListener('visibilitychange', particles);
+  document.addEventListener('visibilitychange', rest);
+  window.addEventListener('blur', rest);
+  window.addEventListener('focus', rest);
   calm.addEventListener('change', particles);
 
   globalThis.GameTrackerEffects = { apply, confetti, busy };

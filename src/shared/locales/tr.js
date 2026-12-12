@@ -166,6 +166,8 @@ const strings = {
   'settings.freshness': 'Kartlarda tazelik çubuğu',
   'settings.richNotes': 'Yama notlarında başlık ve madde düzeni',
   'settings.stats': 'Aktivite sayfasında istatistikler',
+  'settings.transitions': 'Sekmeler arasında geçiş efekti',
+  'settings.pauseIdle': 'Pencere kullanılmıyorken efektleri durdur',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = strings;

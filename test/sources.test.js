@@ -89,3 +89,9 @@ test('gog: a pack takes the changelog of the games inside it', async () => {
   });
   assert.deepStrictEqual((await gog.fetchNews('1', net)).patches.map((p) => p.title), ['1.1 (2026-01-05)']);
 });
+
+test('feed: a broken feed of unclosed entries is read in a moment', () => {
+  const started = Date.now();
+  assert.deepStrictEqual(feed.parse(`<rss>${'<item> '.repeat(100000)}`).items, []);
+  assert.ok(Date.now() - started < 1000);
+});

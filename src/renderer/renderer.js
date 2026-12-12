@@ -21,7 +21,8 @@
     layout: ['grid', 'list', 'large'],
   };
   const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts', 'chart',
-    'tilt', 'spotlight', 'aurora', 'particles', 'glass', 'zoom', 'shimmer', 'glow', 'confetti', 'ripple', 'hero', 'progress', 'freshness', 'richNotes', 'stats'];
+    'tilt', 'spotlight', 'aurora', 'particles', 'glass', 'zoom', 'shimmer', 'glow', 'confetti', 'ripple', 'hero', 'progress', 'freshness', 'richNotes', 'stats',
+    'transitions', 'pauseIdle'];
   const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows', 'weeklyDigest'];
   const SOURCE_NAMES = {
     steam: 'Steam', riot: 'Riot', epic: 'Epic', blizzard: 'Battle.net', gog: 'GOG', xbox: 'Xbox', ea: 'EA',
@@ -50,11 +51,15 @@
     return node;
   }
 
+  // Cards are rebuilt on every change; a picture seen before must not flash in again.
+  const loaded = new Set();
+
   function picture(src, className) {
     const img = el('img', className);
     img.alt = '';
     img.draggable = false;
-    img.loading = 'lazy';
+    img.loading = loaded.has(src) ? 'eager' : 'lazy';
+    img.addEventListener('load', () => loaded.add(src));
     img.addEventListener('error', () => img.classList.add('broken'));
     if (src) img.src = src;
     else img.classList.add('broken');
@@ -179,7 +184,7 @@
 
   // The frame shines until its picture has loaded or failed.
   function artwork(game) {
-    const art = el('div', game.image ? 'art loading' : 'art');
+    const art = el('div', game.image && !loaded.has(game.image) ? 'art loading' : 'art');
     const img = picture(game.image, 'cover');
     for (const event of ['load', 'error']) img.addEventListener(event, () => art.classList.remove('loading'));
     art.append(img);
@@ -261,7 +266,8 @@
     $('welcome-found').textContent = found.length
       ? tr('welcome.found', { list: found.map(([source, n]) => `${SOURCE_NAMES[source]} ${n}`).join(', ') })
       : (state.found ? tr('welcome.nothing') : '');
-    if (state.found) return;
+    if (state.found || state.counting) return;
+    state.counting = true;
     api.foundInstalled().then((counts) => { state.found = counts; renderGames(); });
   }
 
@@ -330,7 +336,7 @@
       { label: tr('action.wishlist'), run: () => run('status.importing', importWishlist) },
       { label: tr('action.seenAll'), run: async () => setData(await api.markSeen()) },
       ...['games', 'activity', 'settings'].map((v) => ({ label: tr(`view.${v}`), run: go(v) })),
-      ...CHOICES.theme.map((v) => ({ label: `${tr('settings.theme')}: ${tr(`theme.${v}`)}`, run: () => save({ theme: v }) })),
+      ...['theme', 'layout', 'accent'].flatMap((key) => CHOICES[key].map((v) => ({ label: `${tr(`settings.${key}`)}: ${tr(`${key}.${v}`)}`, run: () => save({ [key]: v }) }))),
     ];
   }
 
@@ -465,6 +471,7 @@
     input.maxLength = 500;
     input.placeholder = tr('details.sourcePlaceholder');
     input.value = game.noteSource.startsWith('steam:') ? game.noteSource.slice(6) : game.noteSource;
+    input.dataset.shown = input.value;
     const problem = el('p', 'error-text');
     const apply = async (value) => {
       const result = await api.setNoteSource(game.id, value);
@@ -508,12 +515,37 @@
     });
   }
 
+  // A background check redraws the dialog; open notes and a half-typed address must survive.
+  const sectionKey = (box) => box.querySelector('summary').textContent;
+
+  function keepDetails() {
+    const boxes = [...$('details-body').querySelectorAll('details')];
+    const input = $('details-body').querySelector('input[type="search"]');
+    return {
+      open: new Map(boxes.map((box) => [sectionKey(box), box.open])),
+      // Only what the person changed; otherwise the redrawn value stands.
+      typed: input && input.value !== input.dataset.shown ? input.value : null,
+      scroll: $('details').scrollTop,
+    };
+  }
+
+  function restoreDetails({ open, typed, scroll }) {
+    for (const box of $('details-body').querySelectorAll('details')) {
+      if (open.has(sectionKey(box))) box.open = open.get(sectionKey(box));
+    }
+    const input = $('details-body').querySelector('input[type="search"]');
+    if (input && typed !== null) input.value = typed;
+    $('details').scrollTop = scroll;
+  }
+
   function fillDetails() {
     const game = state.data.games.find((g) => g.id === state.open);
     if (!game) {
       $('details').close();
       return;
     }
+    const before = $('details-body').dataset.game === game.id ? keepDetails() : null;
+    $('details-body').dataset.game = game.id;
     $('details-title').textContent = game.name;
     $('details-body').replaceChildren(
       ...(game.page ? [button(tr('card.store'), () => api.openUrl(game.page))] : []),
@@ -524,6 +556,7 @@
       ...noteList(game.patches),
       el('h3', '', tr('details.news')), ...noteList(game.news),
     );
+    if (before) restoreDetails(before);
   }
 
   async function importWishlist() {
@@ -536,6 +569,7 @@
 
   async function openDetails(id) {
     state.open = id;
+    delete $('details-body').dataset.game;
     fillDetails();
     $('details').showModal();
     const game = state.data.games.find((g) => g.id === id);

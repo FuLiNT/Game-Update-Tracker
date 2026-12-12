@@ -166,6 +166,8 @@ const strings = {
   'settings.freshness': 'Freshness bar on cards',
   'settings.richNotes': 'Headings and bullets in patch notes',
   'settings.stats': 'Statistics on the activity page',
+  'settings.transitions': 'Fade between tabs',
+  'settings.pauseIdle': 'Hold effects still when the window is not in use',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = strings;
