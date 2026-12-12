@@ -17,6 +17,12 @@ function setup({ installed = [], patches = {}, down = new Set() } = {}) {
   const fetchFn = async (raw) => {
     const url = new URL(raw);
     if (world.hold) await world.hold;
+    if (url.hostname === 'example.com') {
+      const xml = '<rss><channel><title>My Feed</title><item><title>Version 2</title><link>https://example.com/2</link><pubDate>Fri, 02 Jan 2026 00:00:00 +0000</pubDate></item></channel></rss>';
+      return { ok: true, status: 200, text: async () => xml };
+    }
+    if (url.hostname === 'news.blizzard.com') return { ok: true, status: 200, json: async () => ({ feed: { contentItems: [] } }) };
+    if (url.hostname === 'catalog.gog.com') return { ok: true, status: 200, json: async () => ({ products: [] }) };
     if (url.pathname.includes('game-updates')) {
       const items = (world.riot || []).map((day) => ({
         title: `Patch ${day}`, publishedAt: new Date(Date.UTC(2026, 0, day)).toISOString(),
@@ -34,6 +40,10 @@ function setup({ installed = [], patches = {}, down = new Set() } = {}) {
     }
     const id = Number(url.searchParams.get('appid'));
     if (world.down.has(id)) return { ok: false, status: 500, json: async () => ({}) };
+    if (!url.searchParams.get('tags') && world.titles && world.titles[id]) {
+      const titled = world.titles[id].map((title, i) => ({ gid: `n${i}`, title, url: '', contents: '', date: Date.UTC(2026, 0, 3) / 1000 }));
+      return { ok: true, status: 200, json: async () => ({ appnews: { newsitems: titled } }) };
+    }
     const newsitems = url.searchParams.get('tags') ? (world.patches[id] || []).map((day) => ({
       gid: `${id}-${day}`, title: 't', url: 'https://store.steampowered.com/news/1', contents: '', date: Date.UTC(2026, 0, day) / 1000,
     })) : [];
@@ -194,4 +204,53 @@ test('the chosen sort is remembered', async () => {
   const { handlers } = setup();
   assert.strictEqual((await handlers.getState()).settings.sort, 'updated');
   assert.strictEqual((await handlers.saveSettings({ sort: 'custom' })).settings.sort, 'custom');
+});
+
+test('a muted game is not reported', async () => {
+  const { handlers, world } = setup({ patches: { 7: [5] } });
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
+  assert.strictEqual((await handlers.toggleMute('steam:7')).games[0].muted, true);
+  world.day = 20;
+  world.patches[7] = [15, 5];
+  const result = await handlers.refreshAll();
+  assert.deepStrictEqual(result.fresh, []);
+  assert.strictEqual(result.data.games[0].isNew, true);
+});
+
+test('a title-guessed update can be switched off', async () => {
+  const { handlers, world } = setup();
+  world.titles = { 7: ['Version 2.0 Update'] };
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
+  let [game] = (await handlers.getState()).games;
+  assert.deepStrictEqual([game.patches.length, game.guessed], [1, true]);
+  await handlers.saveSettings({ titleFallback: false });
+  [game] = (await handlers.refreshAll()).data.games;
+  assert.deepStrictEqual([game.patches.length, game.guessed], [0, false]);
+});
+
+test('an https feed address can be searched, added and opened', async () => {
+  const { handlers, opened } = setup();
+  const [found] = await handlers.search('https://example.com/feed.xml');
+  assert.match(found.id, /^rss:[0-9a-f]{12}$/);
+  assert.strictEqual(found.name, 'My Feed');
+  const data = await handlers.addGame(found);
+  assert.deepStrictEqual(data.games[0].patches.map((p) => p.title), ['Version 2']);
+  await handlers.openUrl('https://example.com/2');
+  await handlers.openUrl('https://example.com/elsewhere');
+  assert.deepStrictEqual(opened, ['https://example.com/2']);
+});
+
+test('the catalogued launchers can be searched and added', async () => {
+  const { handlers } = setup();
+  assert.strictEqual((await handlers.search('diablo'))[0].id, 'blizzard:diablo-4');
+  assert.strictEqual((await handlers.search('minecraft'))[0].id, 'minecraft:java');
+  const data = await handlers.addGame({ id: 'blizzard:diablo-4' });
+  assert.deepStrictEqual([data.games[0].name, data.games[0].error], ['Diablo IV', '']);
+});
+
+test('installed games of other launchers take Steam notes by name', async () => {
+  const ea = { id: 'ea:seven', source: 'ea', name: 'Seven', version: '', updatedAt: '' };
+  const { handlers } = setup({ installed: [ea], patches: { 7: [5] } });
+  const { data } = await handlers.importInstalled();
+  assert.deepStrictEqual([data.games[0].appId, data.games[0].patches.length], [7, 1]);
 });

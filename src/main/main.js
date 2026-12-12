@@ -12,6 +12,7 @@ const { createFetchWithTimeout } = require('./fetchWithTimeout');
 const { createRateLimitedFetch } = require('./rateLimit');
 const { steamRoot, libraryFolders } = require('./steamLocal');
 const { installedGames, riotInstalled, epicInstalled } = require('./installed');
+const launchers = require('./launchers');
 const { loadWindowState, saveWindowState } = require('./windowState');
 const { t } = require('../shared/i18n');
 
@@ -104,6 +105,13 @@ function start() {
         })),
         riotInstalled(programData),
         epicInstalled(programData),
+        launchers.gog(),
+        launchers.ubisoft(),
+        launchers.battlenet(),
+        launchers.ea(process.env.ProgramFiles || 'C:\\Program Files'),
+        launchers.rockstar(process.env.ProgramFiles || 'C:\\Program Files'),
+        launchers.xbox('CDEFGH'.split('').map((letter) => `${letter}:\\`)),
+        launchers.minecraft(app.getPath('appData')),
       ].filter(Boolean);
       return lists.length ? lists.flat() : null;
     },
@@ -161,7 +169,7 @@ function start() {
   const applySettings = (settings) => { applyBackground(settings); applyLoginItem(settings); };
   const handle = (name, fn) => ipcMain.handle(CHANNELS[name], (_event, ...args) => fn(...args));
 
-  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'setOrder', 'openUrl']) {
+  for (const name of ['getState', 'search', 'addGame', 'removeGame', 'importInstalled', 'refreshAll', 'markSeen', 'togglePin', 'toggleMute', 'setOrder', 'openUrl']) {
     handle(name, (...args) => handlers[name](...args));
   }
   handle('saveSettings', async (patch) => {

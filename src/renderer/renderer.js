@@ -3,6 +3,7 @@
 (() => {
   const { t } = globalThis.GameTrackerI18n;
   const { relativeTime } = globalThis.GameTrackerRelativeTime;
+  const { fuzzy, weekCounts } = globalThis.GameTrackerInsights;
   const $ = (id) => document.getElementById(id);
   const all = (selector) => Array.from(document.querySelectorAll(selector));
   const api = window.api;
@@ -16,9 +17,12 @@
     textSize: ['small', 'normal', 'large'],
     corners: ['square', 'normal', 'round'],
   };
-  const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts'];
-  const CHECKS = ['autoRefresh', 'background', 'startWithWindows'];
-  const SOURCE_NAMES = { steam: 'Steam', riot: 'Riot', epic: 'Epic' };
+  const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts', 'chart'];
+  const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows'];
+  const SOURCE_NAMES = {
+    steam: 'Steam', riot: 'Riot', epic: 'Epic', blizzard: 'Battle.net', gog: 'GOG', xbox: 'Xbox', ea: 'EA',
+    ubisoft: 'Ubisoft', rockstar: 'Rockstar', minecraft: 'Minecraft', rss: 'RSS',
+  };
   const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
@@ -185,7 +189,7 @@
     const body = el('div', 'card-body');
     body.append(el('span', 'source', SOURCE_NAMES[game.source]), el('h3', '', game.name));
     let line = tr(game.checkedAt ? 'card.noPatch' : 'card.checking');
-    if (game.checkedAt && game.source === 'epic' && !game.appId) line = tr('card.noSource');
+    if (game.checkedAt && ['epic', 'ea', 'ubisoft', 'rockstar'].includes(game.source) && !game.appId) line = tr('card.noSource');
     if (game.patches[0]) line = tr('card.lastPatch', { when: ago(game.patches[0].date) });
     body.append(el('p', 'when', line));
     if (game.versionAt) body.append(el('p', 'patch-title', tr('card.newVersion', { version: game.version, when: ago(game.versionAt) })));
@@ -197,6 +201,7 @@
     if (game.isNew) actions.append(button(tr('card.seen'), async () => setData(await api.markSeen(game.id))));
     actions.append(
       button(tr(game.pinned ? 'card.unpin' : 'card.pin'), async () => setData(await api.togglePin(game.id)), game.pinned ? 'active' : ''),
+      button(tr(game.muted ? 'card.unmute' : 'card.mute'), async () => setData(await api.toggleMute(game.id)), game.muted ? 'active' : ''),
       removeButton(game),
     );
     body.append(actions);
@@ -220,6 +225,114 @@
     if (shown.length) state.entered = true;
   }
 
+  // Patches per week for the last twelve weeks, as an SVG so no inline styles are needed.
+  function chart() {
+    const counts = weekCounts(state.data.games.flatMap((g) => g.patches.map((p) => p.date)), Date.now());
+    const most = Math.max(1, ...counts);
+    const svg = (tag, attributes) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return node;
+    };
+    const picture = svg('svg', { viewBox: '0 0 480 100', class: 'chart', role: 'img' });
+    picture.setAttribute('aria-label', tr('chart.title'));
+    counts.forEach((value, i) => {
+      const height = Math.round((value / most) * 70);
+      const bar = svg('rect', { x: i * 40 + 6, y: 80 - height, width: 28, height: Math.max(height, 1), rx: 3 });
+      const hint = svg('title', {});
+      hint.textContent = tr('chart.week', { count: value, ago: counts.length - 1 - i });
+      bar.append(hint);
+      const label = svg('text', { x: i * 40 + 20, y: 95 });
+      label.textContent = String(value);
+      picture.append(bar, label);
+    });
+    const box = el('section', 'panel');
+    box.append(el('h2', '', tr('chart.title')), picture);
+    return box;
+  }
+
+  // Ctrl+K: jump to a game or run an action by typing part of its name.
+  let paletteHits = [];
+  let paletteAt = 0;
+
+  function paletteItems() {
+    const go = (view) => () => { state.view = view; render(); };
+    return [
+      ...state.data.games.map((g) => ({ label: g.name, kind: SOURCE_NAMES[g.source], run: () => openDetails(g.id) })),
+      { label: tr('action.refresh'), run: refresh },
+      { label: tr('action.import'), run: () => run('status.importing', importGames) },
+      { label: tr('action.seenAll'), run: async () => setData(await api.markSeen()) },
+      ...['games', 'activity', 'settings'].map((v) => ({ label: tr(`view.${v}`), run: go(v) })),
+      ...CHOICES.theme.map((v) => ({ label: `${tr('settings.theme')}: ${tr(`theme.${v}`)}`, run: () => save({ theme: v }) })),
+    ];
+  }
+
+  function choose(item) {
+    $('palette').close();
+    if (item) item.run();
+  }
+
+  function renderPalette() {
+    const query = $('palette-input').value.trim();
+    paletteHits = paletteItems()
+      .map((item) => ({ ...item, score: fuzzy(query, item.label) }))
+      .filter((item) => item.score !== null)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 9);
+    paletteAt = Math.min(paletteAt, Math.max(0, paletteHits.length - 1));
+    $('palette-list').replaceChildren(...paletteHits.map((item, i) => {
+      const row = el('li');
+      const pick = button('', () => choose(item), i === paletteAt ? 'active' : '');
+      pick.append(el('span', '', item.label), el('span', 'help', item.kind || ''));
+      row.append(pick);
+      return row;
+    }));
+  }
+
+  function openPalette() {
+    if ($('palette').open || $('details').open) return;
+    $('palette-input').value = '';
+    paletteAt = 0;
+    renderPalette();
+    $('palette').showModal();
+  }
+
+  function wirePalette() {
+    window.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        openPalette();
+      }
+    });
+    $('palette-input').addEventListener('input', () => { paletteAt = 0; renderPalette(); });
+    $('palette-input').addEventListener('keydown', (event) => {
+      const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (move && paletteHits.length) {
+        event.preventDefault();
+        paletteAt = (paletteAt + move + paletteHits.length) % paletteHits.length;
+        renderPalette();
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        choose(paletteHits[paletteAt]);
+      }
+    });
+    $('palette').addEventListener('click', (event) => { if (event.target === $('palette')) $('palette').close(); });
+  }
+
+  // Offers only the launchers that have a game in the list.
+  function renderSources() {
+    const present = [...new Set(state.data.games.map((g) => g.source))];
+    if (!present.includes(state.source)) state.source = 'all';
+    const options = [['all', tr('source.all')], ...present.map((s) => [s, SOURCE_NAMES[s]])];
+    $('source-select').replaceChildren(...options.map(([value, label]) => {
+      const option = el('option', '', label);
+      option.value = value;
+      return option;
+    }));
+    $('source-select').value = state.source;
+  }
+
   function renderActivity() {
     const since = Date.now() - 90 * DAY_MS;
     const items = state.data.games
@@ -227,6 +340,7 @@
       .sort((a, b) => b.patch.date.localeCompare(a.patch.date));
     const view = $('view-activity');
     view.replaceChildren();
+    if (state.data.settings.chart && state.data.games.length) view.append(chart());
     if (!items.length) view.append(el('p', 'help', tr('empty.activity')));
     let group = '';
     let list = null;
@@ -268,7 +382,9 @@
     $('details-title').textContent = game.name;
     $('details-body').replaceChildren(
       ...(game.page ? [button(tr('card.store'), () => api.openUrl(game.page))] : []),
-      el('h3', '', tr('details.patches')), ...noteList(game.patches),
+      el('h3', '', tr('details.patches')),
+      ...(game.guessed ? [el('p', 'help', tr('details.guessed'))] : []),
+      ...noteList(game.patches),
       el('h3', '', tr('details.news')), ...noteList(game.news),
     );
   }
@@ -375,6 +491,7 @@
     for (const node of all('[data-filter]')) node.classList.toggle('active', node.dataset.filter === state.filter);
     for (const name of ['games', 'activity', 'settings']) $(`view-${name}`).hidden = name !== state.view;
     $('sort-select').value = state.data.settings.sort;
+    renderSources();
     renderGames();
     renderActivity();
     renderSettings();
@@ -440,6 +557,7 @@
     window.addEventListener('scroll', showTopButton, { passive: true });
     lightQuery.addEventListener('change', applyLooks);
     api.onChanged(async () => setData(await api.getState()));
+    wirePalette();
   }
 
   api.getState().then((data) => {

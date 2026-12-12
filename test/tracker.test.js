@@ -43,3 +43,13 @@ test('a changed version is new until seen', () => {
   assert.strictEqual(tracker.isNew(game), true);
   assert.strictEqual(tracker.isNew(tracker.markSeen(game, at(13))), false);
 });
+
+test('version announcements stand in for patch notes only when a title says so', () => {
+  const news = ['Version 3.4 Update Announcement', 'New Content in Version 3.8', 'Version 3.4 Special Program', 'Merch sale', 'Client Update on Steam'].map((title, i) => ({ ...patch(String(i), 5), title }));
+  const guessed = tracker.guessPatches({ patches: [], news });
+  assert.deepStrictEqual(guessed.patches.map((p) => p.title), ['Version 3.4 Update Announcement', 'New Content in Version 3.8', 'Client Update on Steam']);
+  assert.deepStrictEqual(guessed.news.map((p) => p.title), ['Version 3.4 Special Program', 'Merch sale']);
+  assert.strictEqual(guessed.guessed, true);
+  const tagged = { patches: [patch('p', 1)], news };
+  assert.strictEqual(tracker.guessPatches(tagged), tagged);
+});

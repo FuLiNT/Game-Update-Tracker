@@ -61,6 +61,6 @@ test('games saved before other launchers existed become Steam games', () => {
 });
 
 test('ids of other launchers are checked', () => {
-  const games = ['riot:lol', 'riot:nope', 'riot:constructor', 'epic:Ab_1', 'gog:1', 'epic:../x'].map((id) => ({ id }));
+  const games = ['riot:lol', 'riot:nope', 'riot:constructor', 'epic:Ab_1', 'psn:1', 'epic:../x', 'rss:abc'].map((id) => ({ id }));
   assert.deepStrictEqual(sanitize({ games }).games.map((g) => g.id), ['riot:lol', 'epic:Ab_1']);
 });

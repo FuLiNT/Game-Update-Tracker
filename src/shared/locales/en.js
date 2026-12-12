@@ -6,7 +6,7 @@ const strings = {
   'view.games': 'Games',
   'view.activity': 'Activity',
   'view.settings': 'Settings',
-  'search.placeholder': 'Game name or Steam store link',
+  'search.placeholder': 'Game name, Steam store link or RSS address',
   'search.button': 'Search',
   'search.none': 'No games found.',
   'search.close': 'Close results',
@@ -107,6 +107,14 @@ const strings = {
   'source.all': 'All launchers',
   'card.noSource': 'No patch notes source',
   'card.newVersion': 'Version {version}, updated {when}',
+  'card.mute': 'Mute',
+  'card.unmute': 'Unmute',
+  'details.guessed': 'No notes are tagged as patch notes; these were picked by their title.',
+  'settings.chart': 'Weekly patch chart',
+  'settings.titleFallback': 'Without patch notes, count announcements titled “update”',
+  'chart.title': 'Patches per week (last 12 weeks)',
+  'chart.week': '{count} patches, {ago} weeks ago',
+  'palette.placeholder': 'Type a game or an action',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = strings;

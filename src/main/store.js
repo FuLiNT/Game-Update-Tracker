@@ -3,7 +3,7 @@
 // Everything the app remembers, in one JSON file. `sanitize` rebuilds it from a whitelist,
 // so a damaged file or an imported backup cannot bring in anything unexpected.
 const fs = require('node:fs');
-const { GAMES } = require('./sources/riot');
+const SOURCES = require('./sources');
 
 const CHOICES = {
   language: ['en', 'tr'],
@@ -17,7 +17,7 @@ const CHOICES = {
 };
 const SWITCHES = {
   background: false, startWithWindows: false, autoRefresh: true, toasts: true,
-  animations: true, stagger: true, countUp: true, topButton: true,
+  animations: true, stagger: true, countUp: true, topButton: true, chart: true, titleFallback: true,
 };
 // The first choice of each list is its default.
 const DEFAULT_SETTINGS = Object.freeze({
@@ -59,6 +59,9 @@ function cleanGame(raw) {
     checkedAt: date(raw.checkedAt),
     error: text(raw.error, 200),
     pinned: raw.pinned === true,
+    muted: raw.muted === true,
+    guessed: raw.guessed === true,
+    feed: web(raw.feed),
     patches: cleanItems(raw.patches),
     news: cleanItems(raw.news),
     installed,
@@ -70,13 +73,15 @@ function cleanGame(raw) {
 function identify(raw) {
   const appId = Number.isInteger(raw.appId) && raw.appId > 0 ? raw.appId : 0;
   const id = typeof raw.id === 'string' ? raw.id : `steam:${appId}`;
-  const match = id.match(/^(steam|riot|epic):(\w[\w.-]{0,99})$/);
-  if (!match) return null;
+  const match = id.match(/^([a-z]+):(\w[\w.-]{0,99})$/);
+  if (!match || !SOURCES.isSource(match[1])) return null;
   const [, source, key] = match;
   if (source === 'steam') return Number(key) > 0 ? { id, source, appId: Number(key) } : null;
-  if (source === 'riot') return Object.prototype.hasOwnProperty.call(GAMES, key) ? { id, source, appId: 0 } : null;
-  // An Epic game may carry the Steam app its patch notes are read from.
-  return { id, source, appId };
+  const { games } = SOURCES.of(source);
+  if (games && !Object.prototype.hasOwnProperty.call(games, key)) return null;
+  if (source === 'rss' && !web(raw.feed)) return null;
+  // A game of another launcher may carry the Steam app its patch notes are read from.
+  return { id, source, appId: games || source === 'gog' || source === 'rss' ? 0 : appId };
 }
 
 function sanitize(raw) {

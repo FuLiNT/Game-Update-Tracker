@@ -3,7 +3,7 @@
 [![Test](../../actions/workflows/test.yml/badge.svg)](../../actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A Windows desktop app that shows when your Steam, Riot and Epic games were last patched and what changed. English and Turkish.
+A Windows desktop app that shows when your games were last patched and what changed, across launchers. English and Turkish.
 
 [Türkçe README](README.tr.md)
 
@@ -15,7 +15,8 @@ A Windows desktop app that shows when your Steam, Riot and Epic games were last 
 - Patch notes and other announcements in a window, and an activity feed by day.
 - Imports the games installed on your PC and shows when they were last updated there.
 - Stays in the tray if you want, and notifies you about new patches.
-- Drag the cards into your own order, pin games, filter by launcher.
+- Drag the cards into your own order, pin or mute games, filter by launcher.
+- A weekly patch chart and a command palette (Ctrl+K).
 - Themes, accent colours, switchable effects, backup and restore.
 
 ![The activity feed](docs/screenshots/activity.png)
@@ -24,11 +25,15 @@ A Windows desktop app that shows when your Steam, Riot and Epic games were last 
 
 | Games | Patch notes | Installed games read from |
 |---|---|---|
-| Steam | announcements the developer tagged as patch notes | Steam's app manifests |
-| League of Legends, VALORANT, Teamfight Tactics | Riot's official news pages | the Riot client's files |
-| Epic | none of its own; Steam's notes when the game is also there | the Epic launcher's manifests |
+| Steam | announcements tagged as patch notes, or else titled as an update | Steam's app manifests |
+| League of Legends, VALORANT, Teamfight Tactics | Riot's news pages | the Riot client's files |
+| World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard's news | Windows' installed programs |
+| Minecraft: Java Edition | Mojang's launcher feed (releases) | the `.minecraft` folder |
+| GOG | each game's changelog | the registry |
+| Epic, EA app, Ubisoft Connect, Rockstar, Xbox | none of their own; Steam's notes for a game with the same name | each launcher's folders or registry |
+| Anything else | an RSS or Atom address you paste into the search box | |
 
-No account or API key is needed.
+Xbox games without a Steam namesake show Xbox Wire articles as announcements. No account or API key is needed.
 
 ## Run it
 
@@ -45,13 +50,15 @@ The build is a single portable file of about 100 MB. It is not code-signed, so W
 
 ## Your data
 
-Games and settings are stored in `%APPDATA%\game-update-tracker\tracker-data.json`. The app has no telemetry; it only talks to Steam and Riot.
+Games and settings are stored in `%APPDATA%\game-update-tracker\tracker-data.json`. The app has no telemetry; it only talks to the sites above and the feeds you add.
 
 ## Known limitations
 
-- A Steam game whose developer does not tag patch notes shows none, even if it was updated.
-- For an Epic game without notes, a changed installed version is the only sign of an update. Epic support has been tested with sample files only.
-- Riot has no news API: a redesign of its sites would break that part. The Steam store search is not an official API either.
+- Notes picked by title, for games without tagged patch notes, can be wrong. It can be switched off in Settings.
+- For Epic and Xbox games without notes, a changed installed version is the only sign of an update; EA, Ubisoft and Rockstar games without a Steam namesake show nothing.
+- Epic, GOG, EA, Ubisoft, Rockstar, Xbox and Battle.net detection of installed games has been tested with sample files only.
+- A GOG changelog entry without a date in its heading is left out.
+- Riot, Blizzard and the Steam and GOG store searches have no official public API; a redesign there would break those parts.
 - Windows only.
 
 ## License

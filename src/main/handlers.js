@@ -2,13 +2,14 @@
 
 // Everything the window can ask for. No Electron in here, so it runs under node:test.
 const steam = require('./sources/steam');
-const riot = require('./sources/riot');
+const SOURCES = require('./sources');
+const feeds = require('./sources/feed');
 const tracker = require('./tracker');
 const { sanitize } = require('./store');
 
 const HOSTS = new Set([
   'store.steampowered.com', 'steamcommunity.com', 'steamstore-a.akamaihd.net',
-  ...Object.values(riot.GAMES).map((g) => new URL(g.site).hostname),
+  ...SOURCES.HOSTS,
 ]);
 const header = (appId) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
 const plainName = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -27,7 +28,8 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
 
   // Where a game's full notes live, for the button that opens them in the browser.
   function pageOf(game, lang) {
-    if (game.source === 'riot') return riot.pageUrl(game.id.slice(5), lang);
+    const own = SOURCES.of(game.source);
+    if (own && own.page) return own.page(game, lang);
     return game.appId ? `https://store.steampowered.com/app/${game.appId}/` : '';
   }
 
@@ -50,9 +52,14 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
   };
 
   /** This game's news from wherever it is published, or null when nowhere is. */
-  function newsOf(game, lang) {
-    if (game.source === 'riot') return riot.fetchNews(game.id.slice(5), lang, net);
-    return game.appId ? steam.fetchNews(game.appId, net) : null;
+  async function newsOf(game, settings) {
+    const own = SOURCES.of(game.source);
+    if (own && own.news) return own.news(game, settings.language, net);
+    if (game.appId) {
+      const news = await steam.fetchNews(game.appId, net);
+      return settings.titleFallback ? tracker.guessPatches(news) : news;
+    }
+    return game.source === 'xbox' ? feeds.xboxNews(game.name, net) : null;
   }
 
   /** Fetch news for these games; returns the names of those with a fresh patch. */
@@ -68,14 +75,14 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
         let news = null;
         let error = '';
         try {
-          news = (await newsOf(game, settings.language)) || { patches: [], news: [] };
+          news = (await newsOf(game, settings)) || { patches: [], news: [] };
         } catch (err) {
           error = String(err.message || err);
         }
         change((data) => replace(data, id, (before) => {
           if (!news) return { ...before, error };
           const after = tracker.applyNews(before, news, now());
-          if (tracker.freshPatches(before, after).length) fresh.push(after.name);
+          if (!after.muted && tracker.freshPatches(before, after).length) fresh.push(after.name);
           return after;
         }));
       }
@@ -96,10 +103,10 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
         const here = byId.get(g.id);
         if (!here) return { ...g, installed: null };
         const next = { ...g, installed: { buildId: here.version, updatedAt: here.updatedAt } };
-        if (g.source === 'epic' && here.version && here.version !== g.version) {
+        if (SOURCES.VERSIONED.has(g.source) && here.version && here.version !== g.version) {
           if (g.version) {
             next.versionAt = now().toISOString();
-            updated.push(g.name);
+            if (!g.muted) updated.push(g.name);
           }
           next.version = here.version;
         }
@@ -116,18 +123,18 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
   }
 
   /** What a new record needs, for a search result or an installed game. */
-  async function describe({ id, source, name, image }) {
+  async function describe({ id, source, name, image, feed }) {
     if (source === 'steam') {
       const appId = Number(id.slice(6));
       // Newer games keep their picture at an address only the store knows.
       const known = image || ((await steam.appInfo(appId, net).catch(() => null)) || {}).image;
       return { id, source, appId, name, image: known || header(appId) };
     }
-    if (source === 'epic') {
+    if (SOURCES.TWINNED.has(source)) {
       const twin = await steamTwin(name);
       return { id, source, appId: twin ? twin.appId : 0, name, image: twin ? header(twin.appId) : '' };
     }
-    return { id, source, name, image: '' };
+    return { id, source, name, image: image || '', feed };
   }
 
   return {
@@ -136,31 +143,42 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
     },
 
     async search(query) {
-      const value = String(query || '').trim().slice(0, 200);
+      const value = String(query || '').trim().slice(0, 500);
       if (!value) return [];
+      const tracked = new Set(store.load().games.map((g) => g.id));
+      const mark = (list) => list.map((r) => ({ ...r, tracked: tracked.has(r.id) }));
       const asSteam = (r) => ({ id: `steam:${r.appId}`, source: 'steam', name: r.name, image: r.image });
       const appId = steam.appIdFromInput(value);
-      const local = appId ? [] : riot.search(value);
-      let remote = [];
-      try {
-        remote = appId ? [await steam.appInfo(appId, net)].filter(Boolean) : await steam.searchGames(value, net);
-      } catch (err) {
-        if (!local.length) throw err;
+      if (appId) return mark([await steam.appInfo(appId, net)].filter(Boolean).map(asSteam));
+      // Any other web address is taken to be a feed to follow.
+      if (/^https:\/\//i.test(value)) {
+        const { title } = await feeds.read(value, net);
+        return mark([{ id: SOURCES.feedId(value), source: 'rss', name: title || new URL(value).hostname, image: '', feed: value }]);
       }
-      const tracked = new Set(store.load().games.map((g) => g.id));
-      return [...local, ...remote.map(asSteam)].map((r) => ({ ...r, tracked: tracked.has(r.id) }));
+      const local = SOURCES.search(value);
+      const [steamHits, gogHits] = await Promise.allSettled([steam.searchGames(value, net), SOURCES.of('gog').search(value, net)]);
+      if (steamHits.status === 'rejected' && !local.length) throw steamHits.reason;
+      return mark([
+        ...local,
+        ...(steamHits.status === 'fulfilled' ? steamHits.value.map(asSteam) : []),
+        ...(gogHits.status === 'fulfilled' ? gogHits.value : []),
+      ]);
     },
 
-    /** Track one search result. Only Steam and Riot games can be found by searching. */
+    /** Track one search result. Games of the other launchers come in through import. */
     async addGame(found) {
       const id = String((found && found.id) || '');
-      const match = id.match(/^(?:steam:[1-9]\d{0,8}|riot:(\w+))$/);
-      if (!match || (match[1] && !Object.prototype.hasOwnProperty.call(riot.GAMES, match[1]))) return view(store.load());
-      if (store.load().games.some((g) => g.id === id)) return view(store.load());
-      const source = match[1] ? 'riot' : 'steam';
-      const name = match[1] ? riot.GAMES[match[1]].name : found.name;
-      const record = await describe({ id, source, name, image: found.image });
-      change((data) => data.games.push(tracker.newGame(record, now())));
+      const source = id.split(':')[0];
+      const key = id.slice(source.length + 1);
+      const own = SOURCES.of(source);
+      let record = null;
+      if (source === 'steam' && /^[1-9]\d{0,8}$/.test(key)) record = { id, source, name: found.name, image: found.image };
+      else if (own && own.games && Object.prototype.hasOwnProperty.call(own.games, key)) record = { id, source, name: own.games[key].name };
+      else if (source === 'gog' && /^\d{1,12}$/.test(key)) record = { id, source, name: found.name, image: found.image };
+      else if (source === 'rss' && /^https:\/\//i.test(found.feed || '') && id === SOURCES.feedId(found.feed)) record = { id, source, name: found.name, feed: found.feed };
+      if (!record || store.load().games.some((g) => g.id === id)) return view(store.load());
+      const described = await describe(record);
+      change((data) => data.games.push(tracker.newGame(described, now())));
       readInstalled();
       await check([id]);
       return view(store.load());
@@ -206,6 +224,10 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       return change((data) => { data.games.sort((a, b) => rank(a) - rank(b)); });
     },
 
+    async toggleMute(id) {
+      return change((data) => replace(data, id, (g) => ({ ...g, muted: !g.muted })));
+    },
+
     async togglePin(id) {
       return change((data) => replace(data, id, (g) => ({ ...g, pinned: !g.pinned })));
     },
@@ -221,7 +243,10 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       } catch (err) {
         return;
       }
-      if (url.protocol === 'https:' && HOSTS.has(url.hostname)) await openExternal(url.href);
+      if (url.protocol !== 'https:') return;
+      // Feeds live anywhere, so an address the app itself stored is fine too.
+      const stored = () => store.load().games.some((g) => [...g.patches, ...g.news].some((i) => i.url === String(raw)));
+      if (HOSTS.has(url.hostname) || stored()) await openExternal(url.href);
     },
 
     async exportBackup() {

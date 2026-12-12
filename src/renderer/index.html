@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://cmsassets.rgpub.io https://shared.akamai.steamstatic.com https://shared.fastly.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://cmsassets.rgpub.io https://bnetcmsus-a.akamaihd.net https://blz-contentstack-images.akamaized.net https://images.gog-statics.com https://launchercontent.mojang.com https://shared.akamai.steamstatic.com https://shared.fastly.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game Update Tracker</title>
   <link rel="stylesheet" href="styles.css">
@@ -43,12 +43,7 @@
         <button type="button" data-filter="new" data-i18n="filter.new"></button>
         <button type="button" data-filter="installed" data-i18n="filter.installed"></button>
       </div>
-      <select id="source-select">
-        <option value="all" data-i18n="source.all"></option>
-        <option value="steam">Steam</option>
-        <option value="riot">Riot</option>
-        <option value="epic">Epic</option>
-      </select>
+      <select id="source-select"></select>
       <input id="filter-input" type="search" data-i18n-placeholder="filter.text">
       <label class="inline"><span data-i18n="settings.sort"></span>
         <select id="sort-select">
@@ -95,6 +90,11 @@
     <div id="details-body"></div>
   </dialog>
 
+  <dialog id="palette">
+    <input id="palette-input" type="search" autocomplete="off" data-i18n-placeholder="palette.placeholder">
+    <ul id="palette-list"></ul>
+  </dialog>
+
   <button type="button" id="top-button" data-i18n-title="top.button" hidden>↑</button>
   <div id="toasts" aria-live="polite"></div>
 
@@ -102,6 +102,7 @@
   <script src="../shared/locales/tr.js"></script>
   <script src="../shared/i18n.js"></script>
   <script src="../shared/relativeTime.js"></script>
+  <script src="../shared/insights.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

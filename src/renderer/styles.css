@@ -134,6 +134,13 @@ dialog header { justify-content: space-between; }
 .note summary { cursor: pointer; font-weight: 600; }
 .note-text { white-space: pre-wrap; margin: 8px 0; overflow-wrap: anywhere; }
 
+.chart { width: 100%; max-height: 140px; }
+.chart rect { fill: var(--accent); }
+.chart text { fill: var(--muted); font-size: 10px; text-anchor: middle; }
+#palette { padding: 8px; margin-top: 12vh; }
+#palette input { width: 100%; }
+#palette li button { width: 100%; display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; text-align: left; }
+
 #top-button { position: fixed; right: 20px; bottom: 20px; width: 44px; height: 44px; border-radius: 50%; padding: 0; }
 #toasts { position: fixed; left: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
 .toast { background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r); padding: 10px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }

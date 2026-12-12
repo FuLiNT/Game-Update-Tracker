@@ -1,7 +1,7 @@
 {
   "name": "game-update-tracker",
   "version": "1.0.0",
-  "description": "Shows when your Steam, Riot and Epic games were last patched and what changed.",
+  "description": "Shows when your games were last patched and what changed, across launchers.",
   "author": "FuLiNT",
   "keywords": [
     "games",
@@ -9,6 +9,10 @@
     "steam",
     "riot-games",
     "epic-games",
+    "gog",
+    "battle-net",
+    "minecraft",
+    "rss",
     "update-tracker",
     "electron"
   ],

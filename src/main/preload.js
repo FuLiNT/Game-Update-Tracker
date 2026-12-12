@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   refreshAll: () => ipcRenderer.invoke('tracker:refreshAll'),
   markSeen: (appId) => ipcRenderer.invoke('tracker:markSeen', appId),
   togglePin: (appId) => ipcRenderer.invoke('tracker:togglePin', appId),
+  toggleMute: (id) => ipcRenderer.invoke('tracker:toggleMute', id),
   setOrder: (ids) => ipcRenderer.invoke('tracker:setOrder', ids),
   saveSettings: (patch) => ipcRenderer.invoke('tracker:saveSettings', patch),
   openUrl: (url) => ipcRenderer.invoke('tracker:openUrl', url),

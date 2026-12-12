@@ -23,7 +23,7 @@ test('every key the page and the code name exists', () => {
   const code = src('renderer/renderer.js') + src('main/main.js');
   const named = [
     ...[...src('renderer/index.html').matchAll(/data-i18n(?:-\w+)?="([\w.]+)"/g)].map((m) => m[1]),
-    ...[...code.matchAll(/'((?:app|source|view|search|action|filter|sort|summary|card|details|empty|status|toast|error|settings|theme|tray|notify)\.\w+)'/g)].map((m) => m[1]),
+    ...[...code.matchAll(/'((?:app|source|chart|palette|view|search|action|filter|sort|summary|card|details|empty|status|toast|error|settings|theme|tray|notify)\.\w+)'/g)].map((m) => m[1]),
   ];
   for (const [key, values] of Object.entries(CHOICES)) {
     if (key === 'checkHours') continue;
@@ -36,7 +36,7 @@ test('every key the page and the code name exists', () => {
 
 test('the browser scripts load together without name clashes', () => {
   const context = vm.createContext({ Intl });
-  for (const file of ['shared/locales/en.js', 'shared/locales/tr.js', 'shared/i18n.js', 'shared/relativeTime.js']) {
+  for (const file of ['shared/locales/en.js', 'shared/locales/tr.js', 'shared/i18n.js', 'shared/relativeTime.js', 'shared/insights.js']) {
     vm.runInContext(src(file), context, { filename: file });
   }
   assert.strictEqual(context.GameTrackerI18n.t('tr', 'filter.all'), 'Tümü');

@@ -6,7 +6,7 @@ const strings = {
   'view.games': 'Oyunlar',
   'view.activity': 'Akış',
   'view.settings': 'Ayarlar',
-  'search.placeholder': 'Oyun adı veya Steam mağaza linki',
+  'search.placeholder': 'Oyun adı, Steam linki veya RSS adresi',
   'search.button': 'Ara',
   'search.none': 'Oyun bulunamadı.',
   'search.close': 'Sonuçları kapat',
@@ -107,6 +107,14 @@ const strings = {
   'source.all': 'Tüm uygulamalar',
   'card.noSource': 'Yama notu kaynağı yok',
   'card.newVersion': 'Sürüm {version}, güncellendi: {when}',
+  'card.mute': 'Sessize al',
+  'card.unmute': 'Sesi aç',
+  'details.guessed': 'Yama notu olarak etiketlenmiş duyuru yok; bunlar başlığına göre seçildi.',
+  'settings.chart': 'Haftalık yama grafiği',
+  'settings.titleFallback': 'Yama notu yoksa başlığında “güncelleme” geçen duyuruları say',
+  'chart.title': 'Haftalık yama sayısı (son 12 hafta)',
+  'chart.week': '{count} yama, {ago} hafta önce',
+  'palette.placeholder': 'Oyun veya işlem adı yaz',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = strings;

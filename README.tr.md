@@ -1,6 +1,6 @@
 # Oyun Güncelleme Takipçisi
 
-Steam, Riot ve Epic oyunlarına en son ne zaman yama geldiğini ve neyin değiştiğini gösteren bir Windows masaüstü uygulaması. İngilizce ve Türkçe.
+Farklı oyun uygulamalarındaki oyunlarına en son ne zaman yama geldiğini ve neyin değiştiğini gösteren bir Windows masaüstü uygulaması. İngilizce ve Türkçe.
 
 [English README](README.md)
 
@@ -12,18 +12,23 @@ Steam, Riot ve Epic oyunlarına en son ne zaman yama geldiğini ve neyin değiş
 - Yama notları ve diğer duyurular bir pencerede; güne göre bir akış.
 - Bilgisayarında yüklü oyunları içe aktarır ve orada ne zaman güncellendiklerini gösterir.
 - İstersen tepside kalır ve yeni yamaları bildirir.
-- Kartları basılı tutup sürükleyerek kendi sıranı yap, oyun sabitle, uygulamaya göre süz.
+- Kartları basılı tutup sürükleyerek kendi sıranı yap, oyun sabitle veya sessize al, uygulamaya göre süz.
+- Haftalık yama grafiği ve komut paleti (Ctrl+K).
 - Temalar, vurgu renkleri, açılıp kapanabilen efektler, yedek alma ve geri yükleme.
 
 ## Bilgiler nereden geliyor
 
 | Oyunlar | Yama notları | Yüklü oyunlar nereden okunuyor |
 |---|---|---|
-| Steam | geliştiricinin yama notu olarak etiketlediği duyurular | Steam'in uygulama dosyaları |
-| League of Legends, VALORANT, Teamfight Tactics | Riot'un resmi haber sayfaları | Riot istemcisinin dosyaları |
-| Epic | kendi kaynağı yok; oyun Steam'de de varsa oradaki notlar | Epic istemcisinin dosyaları |
+| Steam | yama notu etiketli duyurular, yoksa başlığında güncelleme yazanlar | Steam'in uygulama dosyaları |
+| League of Legends, VALORANT, Teamfight Tactics | Riot'un haber sayfaları | Riot istemcisinin dosyaları |
+| World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard'ın haberleri | Windows'un yüklü programlar listesi |
+| Minecraft: Java Edition | Mojang başlatıcısının akışı (tam sürümler) | `.minecraft` klasörü |
+| GOG | her oyunun değişiklik günlüğü | kayıt defteri |
+| Epic, EA app, Ubisoft Connect, Rockstar, Xbox | kendi kaynakları yok; aynı adlı Steam oyununun notları | her uygulamanın klasörleri veya kayıt defteri |
+| Diğer her şey | arama kutusuna yapıştırdığın RSS veya Atom adresi | |
 
-Hesap veya API anahtarı gerekmez.
+Steam'de karşılığı olmayan Xbox oyunlarında Xbox Wire yazıları duyuru olarak görünür. Hesap veya API anahtarı gerekmez.
 
 ## Çalıştırma
 
@@ -40,13 +45,15 @@ Tek dosyalık sürüm yaklaşık 100 MB'tır ve imzalı değildir; ilk açılı�
 
 ## Verilerin
 
-Oyunlar ve ayarlar `%APPDATA%\game-update-tracker\tracker-data.json` dosyasında durur. Uygulama telemetri göndermez; yalnız Steam ve Riot ile konuşur.
+Oyunlar ve ayarlar `%APPDATA%\game-update-tracker\tracker-data.json` dosyasında durur. Uygulama telemetri göndermez; yalnız yukarıdaki siteler ve eklediğin akışlarla konuşur.
 
 ## Bilinen sınırlar
 
-- Geliştiricisi yama notunu etiketlemeyen bir Steam oyununda güncellense bile not görünmez.
-- Notu olmayan bir Epic oyununda tek güncelleme işareti yüklü sürümün değişmesidir. Epic desteği yalnız örnek dosyalarla denendi.
-- Riot'un haber API'si yok: siteleri yenilenirse o kısım bozulur. Steam mağaza araması da resmi bir API değil.
+- Etiketli yama notu olmayan oyunlarda başlığa göre seçim yanlış çıkabilir. Ayarlar'dan kapatılabilir.
+- Notu olmayan Epic ve Xbox oyunlarında tek işaret yüklü sürümün değişmesidir; Steam'de karşılığı olmayan EA, Ubisoft ve Rockstar oyunlarında bir şey görünmez.
+- Epic, GOG, EA, Ubisoft, Rockstar, Xbox ve Battle.net yüklü oyun tespiti yalnız örnek dosyalarla denendi.
+- Başlığında tarih olmayan GOG değişiklik günlüğü kaydı atlanır.
+- Riot, Blizzard ile Steam ve GOG mağaza aramalarının resmi açık API'si yok; orada yapılacak bir yenileme o kısımları bozar.
 - Yalnız Windows.
 
 ## Lisans
