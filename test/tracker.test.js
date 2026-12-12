@@ -6,7 +6,7 @@ const tracker = require('../src/main/tracker');
 
 const at = (day) => new Date(Date.UTC(2026, 0, day));
 const patch = (id, day) => ({ id, title: id, url: '', date: at(day).toISOString(), text: '' });
-const added = () => tracker.newGame({ appId: 1, name: 'One', image: '' }, at(10));
+const added = () => tracker.newGame({ id: 'steam:1', source: 'steam', appId: 1, name: 'One', image: '' }, at(10));
 
 test('patches that existed when a game was added are not new', () => {
   const game = tracker.applyNews(added(), { patches: [patch('a', 5)], news: [] }, at(10));
@@ -36,4 +36,10 @@ test('a successful check clears the old error', () => {
   const game = tracker.applyNews({ ...added(), error: 'x' }, { patches: [], news: [] }, at(11));
   assert.strictEqual(game.error, '');
   assert.strictEqual(game.checkedAt, at(11).toISOString());
+});
+
+test('a changed version is new until seen', () => {
+  const game = { ...added(), versionAt: at(12).toISOString() };
+  assert.strictEqual(tracker.isNew(game), true);
+  assert.strictEqual(tracker.isNew(tracker.markSeen(game, at(13))), false);
 });

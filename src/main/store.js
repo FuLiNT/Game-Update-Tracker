@@ -3,6 +3,7 @@
 // Everything the app remembers, in one JSON file. `sanitize` rebuilds it from a whitelist,
 // so a damaged file or an imported backup cannot bring in anything unexpected.
 const fs = require('node:fs');
+const { GAMES } = require('./sources/riot');
 
 const CHOICES = {
   language: ['en', 'tr'],
@@ -37,7 +38,7 @@ function cleanSettings(raw) {
 }
 
 const cleanItems = (raw) => (Array.isArray(raw) ? raw : []).slice(0, 20).filter((i) => isObject(i) && date(i.date)).map((i) => ({
-  id: text(i.id, 40), title: text(i.title, 300), url: web(i.url), date: i.date, text: text(i.text, 6000),
+  id: text(i.id, 100), title: text(i.title, 300), url: web(i.url), date: i.date, text: text(i.text, 6000),
 }));
 
 function cleanGame(raw) {
@@ -45,8 +46,12 @@ function cleanGame(raw) {
     ? { buildId: text(raw.installed.buildId, 20), updatedAt: date(raw.installed.updatedAt) }
     : null;
   return {
+    id: raw.id,
+    source: raw.source,
     appId: raw.appId,
-    name: text(raw.name, 200) || String(raw.appId),
+    version: text(raw.version, 100),
+    versionAt: date(raw.versionAt),
+    name: text(raw.name, 200) || raw.id,
     image: web(raw.image),
     addedAt: date(raw.addedAt),
     seenAt: date(raw.seenAt),
@@ -59,11 +64,26 @@ function cleanGame(raw) {
   };
 }
 
+// The game's identity, or null. Data saved before there were other launchers has only an
+// app id, and is a Steam game.
+function identify(raw) {
+  const appId = Number.isInteger(raw.appId) && raw.appId > 0 ? raw.appId : 0;
+  const id = typeof raw.id === 'string' ? raw.id : `steam:${appId}`;
+  const match = id.match(/^(steam|riot|epic):(\w[\w.-]{0,99})$/);
+  if (!match) return null;
+  const [, source, key] = match;
+  if (source === 'steam') return Number(key) > 0 ? { id, source, appId: Number(key) } : null;
+  if (source === 'riot') return Object.prototype.hasOwnProperty.call(GAMES, key) ? { id, source, appId: 0 } : null;
+  // An Epic game may carry the Steam app its patch notes are read from.
+  return { id, source, appId };
+}
+
 function sanitize(raw) {
   const games = new Map();
   for (const game of (isObject(raw) && Array.isArray(raw.games) ? raw.games : [])) {
-    if (!isObject(game) || !Number.isInteger(game.appId) || game.appId <= 0 || games.has(game.appId)) continue;
-    games.set(game.appId, cleanGame(game));
+    const identity = isObject(game) ? identify(game) : null;
+    if (!identity || games.has(identity.id)) continue;
+    games.set(identity.id, cleanGame({ ...game, ...identity }));
   }
   return { settings: cleanSettings(isObject(raw) ? raw.settings : null), games: Array.from(games.values()) };
 }

@@ -17,6 +17,14 @@ function setup({ installed = [], patches = {}, down = new Set() } = {}) {
   const fetchFn = async (raw) => {
     const url = new URL(raw);
     if (world.hold) await world.hold;
+    if (url.pathname.includes('game-updates')) {
+      const items = (world.riot || []).map((day) => ({
+        title: `Patch ${day}`, publishedAt: new Date(Date.UTC(2026, 0, day)).toISOString(),
+        action: { payload: { url: `/en-us/news/game-updates/patch-${day}-notes` } },
+      }));
+      const page = JSON.stringify({ props: { pageProps: { page: { blades: [{ items }] } } } });
+      return { ok: true, status: 200, text: async () => `<script id="__NEXT_DATA__">${page}</script>` };
+    }
     if (url.pathname.includes('storesearch')) {
       return { ok: true, status: 200, json: async () => ({ items: [{ type: 'app', id: 7, name: 'Seven', tiny_image: '' }] }) };
     }
@@ -43,18 +51,18 @@ function setup({ installed = [], patches = {}, down = new Set() } = {}) {
 
 test('search marks tracked games and reads store links', async () => {
   const { handlers } = setup();
-  await handlers.addGame({ appId: 7, name: 'Seven' });
-  assert.deepStrictEqual((await handlers.search('sev')).map((r) => [r.appId, r.tracked]), [[7, true]]);
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
+  assert.deepStrictEqual((await handlers.search('sev')).map((r) => [r.id, r.tracked]), [['steam:7', true]]);
   const byLink = await handlers.search('https://store.steampowered.com/app/99/x/');
-  assert.deepStrictEqual(byLink, [{ appId: 99, name: 'Game 99', image: '', tracked: false }]);
+  assert.deepStrictEqual(byLink, [{ id: 'steam:99', source: 'steam', name: 'Game 99', image: '', tracked: false }]);
   assert.deepStrictEqual(await handlers.search('  '), []);
 });
 
 test('addGame fetches patches once and ignores duplicates and junk', async () => {
   const { handlers } = setup({ patches: { 7: [5] } });
-  await handlers.addGame({ appId: 7, name: 'Seven' });
-  await handlers.addGame({ appId: 7, name: 'Seven' });
-  await handlers.addGame({ appId: 'x', name: 'Junk' });
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
+  await handlers.addGame({ id: 'riot:nope', name: 'Junk' });
   const data = await handlers.getState();
   assert.strictEqual(data.games.length, 1);
   assert.strictEqual(data.games[0].patches.length, 1);
@@ -63,20 +71,20 @@ test('addGame fetches patches once and ignores duplicates and junk', async () =>
 
 test('a later patch is flagged, reported once, and cleared by markSeen', async () => {
   const { handlers, world } = setup({ patches: { 7: [5] } });
-  await handlers.addGame({ appId: 7, name: 'Seven' });
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
   world.day = 20;
   world.patches[7] = [15, 5];
   const first = await handlers.refreshAll();
   assert.deepStrictEqual(first.fresh, ['Seven']);
   assert.strictEqual(first.data.games[0].isNew, true);
   assert.deepStrictEqual((await handlers.refreshAll()).fresh, []);
-  assert.strictEqual((await handlers.markSeen(7)).games[0].isNew, false);
+  assert.strictEqual((await handlers.markSeen('steam:7')).games[0].isNew, false);
 });
 
 test('one failing game keeps its old data and does not stop the others', async () => {
   const { handlers, world } = setup({ patches: { 1: [5], 2: [5] } });
-  await handlers.addGame({ appId: 1, name: 'A' });
-  await handlers.addGame({ appId: 2, name: 'B' });
+  await handlers.addGame({ id: 'steam:1', name: 'A' });
+  await handlers.addGame({ id: 'steam:2', name: 'B' });
   world.down.add(1);
   world.patches[2] = [9, 5];
   const { data } = await handlers.refreshAll();
@@ -87,17 +95,17 @@ test('one failing game keeps its old data and does not stop the others', async (
 
 test('a game removed during a refresh stays removed', async () => {
   const { handlers, world } = setup({ patches: { 1: [5] } });
-  await handlers.addGame({ appId: 1, name: 'A' });
+  await handlers.addGame({ id: 'steam:1', name: 'A' });
   let release;
   world.hold = new Promise((resolve) => { release = resolve; });
   const refreshing = handlers.refreshAll();
-  await handlers.removeGame(1);
+  await handlers.removeGame('steam:1');
   release();
   assert.deepStrictEqual((await refreshing).data.games, []);
 });
 
 test('importInstalled adds missing games and records the installed build', async () => {
-  const installed = [{ appId: 3, name: 'Three', buildId: '9', updatedAt: '2026-01-02T00:00:00.000Z' }];
+  const installed = [{ id: 'steam:3', source: 'steam', name: 'Three', version: '9', updatedAt: '2026-01-02T00:00:00.000Z' }];
   const { handlers } = setup({ installed });
   const first = await handlers.importInstalled();
   assert.strictEqual(first.added, 1);
@@ -105,10 +113,10 @@ test('importInstalled adds missing games and records the installed build', async
   assert.strictEqual((await handlers.importInstalled()).added, 0);
 });
 
-test('importInstalled says when Steam is not there', async () => {
+test('importInstalled says when no launcher is there', async () => {
   const { handlers, world } = setup();
   world.installed = null;
-  assert.deepStrictEqual(await handlers.importInstalled(), { error: 'NO_STEAM' });
+  assert.deepStrictEqual(await handlers.importInstalled(), { error: 'NO_LAUNCHERS' });
 });
 
 test('openUrl only opens Steam pages over https', async () => {
@@ -120,9 +128,9 @@ test('openUrl only opens Steam pages over https', async () => {
 
 test('a backup restores games and refuses other files', async () => {
   const { handlers } = setup();
-  await handlers.addGame({ appId: 7, name: 'Seven' });
+  await handlers.addGame({ id: 'steam:7', name: 'Seven' });
   const backup = await handlers.exportBackup();
-  await handlers.removeGame(7);
+  await handlers.removeGame('steam:7');
   assert.deepStrictEqual(await handlers.importBackup('{"a":1}'), { error: 'BAD_FILE' });
   assert.deepStrictEqual(await handlers.importBackup('nope'), { error: 'BAD_FILE' });
   assert.strictEqual((await handlers.importBackup(backup)).data.games[0].name, 'Seven');
@@ -136,7 +144,40 @@ test('saveSettings changes only valid settings', async () => {
 });
 
 test('an imported game without a store picture falls back to the usual address', async () => {
-  const { handlers } = setup({ installed: [{ appId: 3, name: 'Three', buildId: '9', updatedAt: '' }] });
+  const { handlers } = setup({ installed: [{ id: 'steam:3', source: 'steam', name: 'Three', version: '9', updatedAt: '' }] });
   const { data } = await handlers.importInstalled();
   assert.match(data.games[0].image, /apps\/3\/header\.jpg$/);
+});
+
+test('a Riot game is found by name, added and checked', async () => {
+  const { handlers, world } = setup();
+  world.riot = [5];
+  const [found] = await handlers.search('valorant');
+  assert.strictEqual(found.id, 'riot:valorant');
+  const data = await handlers.addGame(found);
+  assert.strictEqual(data.games[0].patches.length, 1);
+  assert.strictEqual(data.games[0].page, 'https://playvalorant.com/en-us/news/game-updates/');
+  world.day = 20;
+  world.riot = [15, 5];
+  assert.deepStrictEqual((await handlers.refreshAll()).fresh, ['VALORANT']);
+});
+
+test('an Epic game counts a changed version as an update', async () => {
+  const epic = { id: 'epic:abc', source: 'epic', name: 'Only On Epic', version: '1.0', updatedAt: '2026-01-02T00:00:00.000Z' };
+  const { handlers, world } = setup({ installed: [epic] });
+  const { data } = await handlers.importInstalled();
+  assert.deepStrictEqual([data.games[0].appId, data.games[0].isNew, data.games[0].page], [0, false, '']);
+  world.day = 20;
+  world.installed = [{ ...epic, version: '1.1' }];
+  const result = await handlers.refreshAll();
+  assert.deepStrictEqual(result.fresh, ['Only On Epic']);
+  assert.strictEqual(result.data.games[0].isNew, true);
+  assert.deepStrictEqual((await handlers.refreshAll()).fresh, []);
+});
+
+test('an Epic game that is also on Steam takes its patch notes from there', async () => {
+  const epic = { id: 'epic:x', source: 'epic', name: 'Seven', version: '1', updatedAt: '' };
+  const { handlers } = setup({ installed: [epic], patches: { 7: [5] } });
+  const { data } = await handlers.importInstalled();
+  assert.deepStrictEqual([data.games[0].appId, data.games[0].patches.length], [7, 1]);
 });

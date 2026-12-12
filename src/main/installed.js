@@ -1,8 +1,9 @@
 'use strict';
 
-// The games Steam has installed on this computer, read from its app manifests.
+// The games installed on this computer, read from the files each launcher keeps.
 const fs = require('node:fs');
 const path = require('node:path');
+const { GAMES: RIOT } = require('./sources/riot');
 
 const TOOLS = /^(steamworks |proton |steam linux runtime)/i;
 
@@ -46,4 +47,61 @@ function installedGames(libraries) {
   return Array.from(games.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { installedGames };
+// TFT is part of the League install, but has its own entry when the client lists it.
+const RIOT_PRODUCTS = [['lol', 'league_of_legends'], ['tft', 'teamfighttactics'], ['valorant', 'valorant']];
+
+const modified = (file) => fs.statSync(file).mtime.toISOString();
+
+/**
+ * @param {string} programData
+ * @returns {object[]|null} null without the Riot client
+ */
+function riotInstalled(programData) {
+  const dir = path.join(programData, 'Riot Games', 'Metadata');
+  if (!fs.existsSync(dir)) return null;
+  const found = [];
+  for (const [key, product] of RIOT_PRODUCTS) {
+    const base = path.join(dir, `${product}.live`, `${product}.live`);
+    try {
+      // The settings file exists only for an installed product; the manifest changes with each patch.
+      const settings = `${base}.product_settings.yaml`;
+      if (!fs.existsSync(settings)) continue;
+      const manifestFile = `${base}.manifest`;
+      const updatedAt = modified(fs.existsSync(manifestFile) ? manifestFile : settings);
+      found.push({ id: `riot:${key}`, source: 'riot', name: RIOT[key].name, version: '', updatedAt });
+    } catch (err) {
+      // the client may be rewriting it
+    }
+  }
+  return found;
+}
+
+/**
+ * @param {string} programData
+ * @returns {object[]|null} null without the Epic launcher
+ */
+function epicInstalled(programData) {
+  const dir = path.join(programData, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
+  let files;
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.item'));
+  } catch (err) {
+    return null;
+  }
+  const found = new Map();
+  for (const file of files) {
+    try {
+      const full = path.join(dir, file);
+      const item = JSON.parse(fs.readFileSync(full, 'utf8'));
+      const { AppName: app, DisplayName: name, AppCategories: categories = [] } = item;
+      const addOn = item.MainGameAppName && item.MainGameAppName !== app;
+      if (!app || !name || addOn || !categories.includes('games')) continue;
+      found.set(app, { id: `epic:${app}`, source: 'epic', name: String(name), version: String(item.AppVersionString || ''), updatedAt: modified(full) });
+    } catch (err) {
+      // a damaged manifest
+    }
+  }
+  return Array.from(found.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+module.exports = { installedGames, riotInstalled, epicInstalled };

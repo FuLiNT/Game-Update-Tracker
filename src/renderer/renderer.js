@@ -18,10 +18,11 @@
   };
   const EFFECTS = ['animations', 'stagger', 'countUp', 'topButton', 'toasts'];
   const CHECKS = ['autoRefresh', 'background', 'startWithWindows'];
+  const SOURCE_NAMES = { steam: 'Steam', riot: 'Riot', epic: 'Epic' };
   const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
-  const state = { data: null, view: 'games', filter: 'all', text: '', sort: 'updated', results: null, open: null, busy: false, entered: false };
+  const state = { data: null, view: 'games', filter: 'all', source: 'all', text: '', sort: 'updated', results: null, open: null, busy: false, entered: false };
   const lang = () => state.data.settings.language;
   const tr = (key, params) => t(lang(), key, params);
   const ago = (date) => relativeTime(date, new Date(), lang());
@@ -79,12 +80,16 @@
     render();
   }
 
-  const latest = (game) => (game.patches[0] ? game.patches[0].date : '');
+  const latest = (game) => {
+    const patch = game.patches[0] ? game.patches[0].date : '';
+    return game.versionAt > patch ? game.versionAt : patch;
+  };
 
   function shownGames() {
     const needle = state.text.trim().toLocaleLowerCase(lang());
     return state.data.games
       .filter((g) => (state.filter !== 'new' || g.isNew) && (state.filter !== 'installed' || g.installed))
+      .filter((g) => state.source === 'all' || g.source === state.source)
       .filter((g) => !needle || g.name.toLocaleLowerCase(lang()).includes(needle))
       .sort((a, b) => (b.pinned - a.pinned)
         || (state.sort === 'updated' ? latest(b).localeCompare(latest(a)) : 0)
@@ -120,7 +125,7 @@
         }, 3000);
         return;
       }
-      setData(await api.removeGame(game.appId));
+      setData(await api.removeGame(game.id));
     });
     return node;
   }
@@ -131,18 +136,20 @@
     art.append(picture(game.image, 'cover'));
     if (game.isNew) art.append(el('span', 'badge', tr('card.new')));
     const body = el('div', 'card-body');
-    body.append(el('h3', '', game.name));
+    body.append(el('span', 'source', SOURCE_NAMES[game.source]), el('h3', '', game.name));
     let line = tr(game.checkedAt ? 'card.noPatch' : 'card.checking');
-    if (game.patches[0]) line = tr('card.lastPatch', { when: ago(latest(game)) });
+    if (game.checkedAt && game.source === 'epic' && !game.appId) line = tr('card.noSource');
+    if (game.patches[0]) line = tr('card.lastPatch', { when: ago(game.patches[0].date) });
     body.append(el('p', 'when', line));
+    if (game.versionAt) body.append(el('p', 'patch-title', tr('card.newVersion', { version: game.version, when: ago(game.versionAt) })));
     if (game.patches[0]) body.append(el('p', 'patch-title', game.patches[0].title));
     if (game.installed && game.installed.updatedAt) body.append(el('p', 'help', tr('card.installed', { when: ago(game.installed.updatedAt) })));
     if (game.error) body.append(el('p', 'error-text', tr('card.failed', { error: game.error })));
     const actions = el('div', 'card-actions');
-    actions.append(button(tr('card.details'), () => openDetails(game.appId), 'primary'));
-    if (game.isNew) actions.append(button(tr('card.seen'), async () => setData(await api.markSeen(game.appId))));
+    actions.append(button(tr('card.details'), () => openDetails(game.id), 'primary'));
+    if (game.isNew) actions.append(button(tr('card.seen'), async () => setData(await api.markSeen(game.id))));
     actions.append(
-      button(tr(game.pinned ? 'card.unpin' : 'card.pin'), async () => setData(await api.togglePin(game.appId)), game.pinned ? 'active' : ''),
+      button(tr(game.pinned ? 'card.unpin' : 'card.pin'), async () => setData(await api.togglePin(game.id)), game.pinned ? 'active' : ''),
       removeButton(game),
     );
     body.append(actions);
@@ -183,7 +190,7 @@
         view.append(el('h2', '', label), list);
       }
       const row = el('li');
-      const open = button('', () => openDetails(game.appId), 'feed-row');
+      const open = button('', () => openDetails(game.id), 'feed-row');
       const words = el('span', 'feed-text');
       words.append(el('strong', '', game.name), el('span', '', patch.title));
       open.append(picture(game.image, 'thumb'), words);
@@ -205,25 +212,25 @@
   }
 
   function fillDetails() {
-    const game = state.data.games.find((g) => g.appId === state.open);
+    const game = state.data.games.find((g) => g.id === state.open);
     if (!game) {
       $('details').close();
       return;
     }
     $('details-title').textContent = game.name;
     $('details-body').replaceChildren(
-      button(tr('card.store'), () => api.openUrl(`https://store.steampowered.com/app/${game.appId}/`)),
+      ...(game.page ? [button(tr('card.store'), () => api.openUrl(game.page))] : []),
       el('h3', '', tr('details.patches')), ...noteList(game.patches),
       el('h3', '', tr('details.news')), ...noteList(game.news),
     );
   }
 
-  async function openDetails(appId) {
-    state.open = appId;
+  async function openDetails(id) {
+    state.open = id;
     fillDetails();
     $('details').showModal();
-    const game = state.data.games.find((g) => g.appId === appId);
-    if (game && game.isNew) setData(await api.markSeen(appId));
+    const game = state.data.games.find((g) => g.id === id);
+    if (game && game.isNew) setData(await api.markSeen(id));
   }
 
   function renderResults() {
@@ -231,13 +238,13 @@
     if (state.results === null) return;
     const rows = state.results.map((found) => {
       const row = el('li', 'result');
-      const tracked = state.data.games.some((g) => g.appId === found.appId);
+      const tracked = state.data.games.some((g) => g.id === found.id);
       const add = button(tr(tracked ? 'search.tracked' : 'search.add'), async () => {
         add.disabled = true;
         await run('status.checking', async () => setData(await api.addGame(found)));
       }, tracked ? '' : 'primary');
       add.disabled = tracked;
-      row.append(picture(found.image, 'thumb'), el('span', 'result-name', found.name), add);
+      row.append(picture(found.image, 'thumb'), el('span', 'result-name', found.name), el('span', 'source', SOURCE_NAMES[found.source]), add);
       return row;
     });
     $('results').replaceChildren(...(rows.length ? rows : [el('li', 'help', tr('search.none'))]));
@@ -327,7 +334,11 @@
     showTopButton();
   }
 
-  const save = async (patch) => setData(await api.saveSettings(patch));
+  const save = async (patch) => {
+    setData(await api.saveSettings(patch));
+    // Riot writes its notes in the app's language.
+    if (patch.language && state.data.games.some((g) => g.source === 'riot')) refresh();
+  };
 
   const refresh = () => run('status.checking', async () => {
     const { fresh, data } = await api.refreshAll();
@@ -359,6 +370,7 @@
     $('refresh-button').addEventListener('click', refresh);
     for (const node of all('[data-view]')) node.addEventListener('click', () => { state.view = node.dataset.view; render(); });
     for (const node of all('[data-filter]')) node.addEventListener('click', () => { state.filter = node.dataset.filter; render(); });
+    $('source-select').addEventListener('change', () => { state.source = $('source-select').value; renderGames(); });
     $('filter-input').addEventListener('input', () => { state.text = $('filter-input').value; renderGames(); });
     $('sort-select').addEventListener('change', () => { state.sort = $('sort-select').value; renderGames(); });
     $('seen-all').addEventListener('click', async () => setData(await api.markSeen()));

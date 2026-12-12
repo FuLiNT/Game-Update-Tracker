@@ -23,14 +23,14 @@ test('every key the page and the code name exists', () => {
   const code = src('renderer/renderer.js') + src('main/main.js');
   const named = [
     ...[...src('renderer/index.html').matchAll(/data-i18n(?:-\w+)?="([\w.]+)"/g)].map((m) => m[1]),
-    ...[...code.matchAll(/'((?:app|view|search|action|filter|sort|summary|card|details|empty|status|toast|error|settings|theme|tray|notify)\.\w+)'/g)].map((m) => m[1]),
+    ...[...code.matchAll(/'((?:app|source|view|search|action|filter|sort|summary|card|details|empty|status|toast|error|settings|theme|tray|notify)\.\w+)'/g)].map((m) => m[1]),
   ];
   for (const [key, values] of Object.entries(CHOICES)) {
     if (key === 'checkHours') continue;
     named.push(`settings.${key}`);
     if (key !== 'language') named.push(...values.map((v) => `${key}.${v}`));
   }
-  named.push(...Object.keys(SWITCHES).map((key) => `settings.${key}`), 'settings.checkHours', 'error.NO_STEAM', 'error.BAD_FILE');
+  named.push(...Object.keys(SWITCHES).map((key) => `settings.${key}`), 'settings.checkHours', 'error.NO_LAUNCHERS', 'error.BAD_FILE');
   for (const key of named) assert.ok(key in locales.en, key);
 });
 

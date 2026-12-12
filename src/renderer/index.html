@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://shared.akamai.steamstatic.com https://shared.fastly.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://cmsassets.rgpub.io https://shared.akamai.steamstatic.com https://shared.fastly.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game Update Tracker</title>
   <link rel="stylesheet" href="styles.css">
@@ -43,6 +43,12 @@
         <button type="button" data-filter="new" data-i18n="filter.new"></button>
         <button type="button" data-filter="installed" data-i18n="filter.installed"></button>
       </div>
+      <select id="source-select">
+        <option value="all" data-i18n="source.all"></option>
+        <option value="steam">Steam</option>
+        <option value="riot">Riot</option>
+        <option value="epic">Epic</option>
+      </select>
       <input id="filter-input" type="search" data-i18n-placeholder="filter.text">
       <label class="inline"><span data-i18n="sort.label"></span>
         <select id="sort-select">

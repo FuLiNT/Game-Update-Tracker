@@ -11,7 +11,7 @@ const { createHandlers } = require('./handlers');
 const { createFetchWithTimeout } = require('./fetchWithTimeout');
 const { createRateLimitedFetch } = require('./rateLimit');
 const { steamRoot, libraryFolders } = require('./steamLocal');
-const { installedGames } = require('./installed');
+const { installedGames, riotInstalled, epicInstalled } = require('./installed');
 const { loadWindowState, saveWindowState } = require('./windowState');
 const { t } = require('../shared/i18n');
 
@@ -97,7 +97,15 @@ function start() {
     openExternal: (url) => shell.openExternal(url),
     findInstalled: () => {
       const root = steamRoot();
-      return root ? installedGames(libraryFolders(root)) : null;
+      const programData = process.env.ProgramData || 'C:\\ProgramData';
+      const lists = [
+        root && installedGames(libraryFolders(root)).map((g) => ({
+          id: `steam:${g.appId}`, source: 'steam', name: g.name, version: g.buildId, updatedAt: g.updatedAt,
+        })),
+        riotInstalled(programData),
+        epicInstalled(programData),
+      ].filter(Boolean);
+      return lists.length ? lists.flat() : null;
     },
   });
 

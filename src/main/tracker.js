@@ -1,18 +1,21 @@
 'use strict';
 
-// What counts as "new": a patch note dated after the last time the person looked.
+// What counts as "new": a patch note, or for Epic a changed version, after the last time
+// the person looked.
 
-function newGame({ appId, name, image }, now) {
+function newGame({ id, source, appId, name, image }, now) {
   const stamp = now.toISOString();
   return {
-    appId, name, image: image || '', addedAt: stamp, seenAt: stamp, checkedAt: '', error: '',
+    id, source, appId: appId || 0, name, image: image || '', version: '', versionAt: '', addedAt: stamp, seenAt: stamp, checkedAt: '', error: '',
     pinned: false, patches: [], news: [], installed: null,
   };
 }
 
-const applyNews = (game, { patches, news }, now) => ({ ...game, patches, news, checkedAt: now.toISOString(), error: '' });
+const applyNews = (game, { patches, news, image }, now) => ({
+  ...game, image: image || game.image, patches, news, checkedAt: now.toISOString(), error: '',
+});
 
-const isNew = (game) => game.patches.some((p) => p.date > game.seenAt);
+const isNew = (game) => game.versionAt > game.seenAt || game.patches.some((p) => p.date > game.seenAt);
 
 const markSeen = (game, now) => ({ ...game, seenAt: now.toISOString() });
 

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { installedGames } = require('../src/main/installed');
+const { installedGames, riotInstalled, epicInstalled } = require('../src/main/installed');
 
 const manifest = (appid, name, extra = '') => `"AppState"\n{\n\t"appid"\t\t"${appid}"\n\t"name"\t\t"${name}"\n\t"buildid"\t\t"42"\n\t"LastUpdated"\t\t"1000"\n${extra}}\n`;
 
@@ -37,4 +37,37 @@ test('installedGames leaves out Steam runtimes and redistributables', () => {
 test('installedGames skips broken manifests and missing libraries', () => {
   const a = library({ 'appmanifest_3.acf': 'garbage', 'appmanifest_4.acf': manifest(4, 'Ok') });
   assert.deepStrictEqual(installedGames([path.join(a, 'gone'), a]).map((g) => g.appId), [4]);
+});
+
+function write(root, file, text) {
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), text);
+}
+const emptyDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gut-'));
+
+test('riotInstalled lists installed live games only', () => {
+  const root = emptyDir();
+  const meta = 'Riot Games/Metadata';
+  for (const product of ['league_of_legends.live', 'league_of_legends.pbe']) write(root, `${meta}/${product}/${product}.product_settings.yaml`, 'x');
+  write(root, `${meta}/valorant.live/valorant.live.lockfile`, '');
+  const found = riotInstalled(root);
+  assert.deepStrictEqual(found.map((g) => [g.id, g.name]), [['riot:lol', 'League of Legends']]);
+  assert.ok(Date.parse(found[0].updatedAt));
+});
+
+test('epicInstalled reads launcher manifests and leaves out add-ons and broken files', () => {
+  const root = emptyDir();
+  const dir = 'Epic/EpicGamesLauncher/Data/Manifests';
+  const item = (extra) => JSON.stringify({ DisplayName: 'Game', AppName: 'abc', AppVersionString: '1.2', AppCategories: ['games'], MainGameAppName: 'abc', ...extra });
+  write(root, `${dir}/a.item`, item({}));
+  write(root, `${dir}/b.item`, item({ AppName: 'dlc', AppCategories: ['addons'] }));
+  write(root, `${dir}/c.item`, item({ AppName: 'engine', AppCategories: ['engines'] }));
+  write(root, `${dir}/d.item`, '{broken');
+  assert.deepStrictEqual(epicInstalled(root).map((g) => [g.id, g.source, g.name, g.version]), [['epic:abc', 'epic', 'Game', '1.2']]);
+});
+
+test('launchers that are not there give null', () => {
+  const root = emptyDir();
+  assert.strictEqual(riotInstalled(root), null);
+  assert.strictEqual(epicInstalled(root), null);
 });

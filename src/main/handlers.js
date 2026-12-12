@@ -2,10 +2,16 @@
 
 // Everything the window can ask for. No Electron in here, so it runs under node:test.
 const steam = require('./sources/steam');
+const riot = require('./sources/riot');
 const tracker = require('./tracker');
 const { sanitize } = require('./store');
 
-const HOSTS = new Set(['store.steampowered.com', 'steamcommunity.com', 'steamstore-a.akamaihd.net']);
+const HOSTS = new Set([
+  'store.steampowered.com', 'steamcommunity.com', 'steamstore-a.akamaihd.net',
+  ...Object.values(riot.GAMES).map((g) => new URL(g.site).hostname),
+]);
+const header = (appId) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
+const plainName = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const PARALLEL = 4;
 
 /**
@@ -19,7 +25,16 @@ const PARALLEL = 4;
 function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
   const net = { fetch: fetchFn };
 
-  const view = (data) => ({ ...data, games: data.games.map((g) => ({ ...g, isNew: tracker.isNew(g) })) });
+  // Where a game's full notes live, for the button that opens them in the browser.
+  function pageOf(game, lang) {
+    if (game.source === 'riot') return riot.pageUrl(game.id.slice(5), lang);
+    return game.appId ? `https://store.steampowered.com/app/${game.appId}/` : '';
+  }
+
+  const view = (data) => ({
+    ...data,
+    games: data.games.map((g) => ({ ...g, isNew: tracker.isNew(g), page: pageOf(g, data.settings.language) })),
+  });
 
   // Load, change, save with no await between, so two requests cannot undo each other.
   function change(edit) {
@@ -30,25 +45,34 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
     return view(clean);
   }
 
-  const replace = (data, appId, edit) => {
-    data.games = data.games.map((g) => (g.appId === appId ? edit(g) : g));
+  const replace = (data, id, edit) => {
+    data.games = data.games.map((g) => (g.id === id ? edit(g) : g));
   };
 
+  /** This game's news from wherever it is published, or null when nowhere is. */
+  function newsOf(game, lang) {
+    if (game.source === 'riot') return riot.fetchNews(game.id.slice(5), lang, net);
+    return game.appId ? steam.fetchNews(game.appId, net) : null;
+  }
+
   /** Fetch news for these games; returns the names of those with a fresh patch. */
-  async function check(appIds) {
-    const queue = [...appIds];
+  async function check(ids) {
+    const queue = [...ids];
     const fresh = [];
     const worker = async () => {
       while (queue.length) {
-        const appId = queue.shift();
+        const id = queue.shift();
+        const { games, settings } = store.load();
+        const game = games.find((g) => g.id === id);
+        if (!game) continue;
         let news = null;
         let error = '';
         try {
-          news = await steam.fetchNews(appId, net);
+          news = (await newsOf(game, settings.language)) || { patches: [], news: [] };
         } catch (err) {
           error = String(err.message || err);
         }
-        change((data) => replace(data, appId, (before) => {
+        change((data) => replace(data, id, (before) => {
           if (!news) return { ...before, error };
           const after = tracker.applyNews(before, news, now());
           if (tracker.freshPatches(before, after).length) fresh.push(after.name);
@@ -60,18 +84,50 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
     return fresh;
   }
 
-  // What Steam says is on disk now; games no longer installed lose the note.
+  // What the launchers say is on disk now. Returns the names of Epic games whose version
+  // changed; for those without notes that is the only sign of an update.
   function readInstalled() {
     const found = findInstalled();
-    if (!found) return null;
-    const byId = new Map(found.map((g) => [g.appId, g]));
+    if (!found) return [];
+    const byId = new Map(found.map((g) => [g.id, g]));
+    const updated = [];
     change((data) => {
       data.games = data.games.map((g) => {
-        const here = byId.get(g.appId);
-        return { ...g, installed: here ? { buildId: here.buildId, updatedAt: here.updatedAt } : null };
+        const here = byId.get(g.id);
+        if (!here) return { ...g, installed: null };
+        const next = { ...g, installed: { buildId: here.version, updatedAt: here.updatedAt } };
+        if (g.source === 'epic' && here.version && here.version !== g.version) {
+          if (g.version) {
+            next.versionAt = now().toISOString();
+            updated.push(g.name);
+          }
+          next.version = here.version;
+        }
+        return next;
       });
     });
-    return found;
+    return updated;
+  }
+
+  /** The Steam app with exactly this name, for patch notes of a game bought elsewhere. */
+  async function steamTwin(name) {
+    const results = await steam.searchGames(name, net).catch(() => []);
+    return results.find((r) => plainName(r.name) === plainName(name)) || null;
+  }
+
+  /** What a new record needs, for a search result or an installed game. */
+  async function describe({ id, source, name, image }) {
+    if (source === 'steam') {
+      const appId = Number(id.slice(6));
+      // Newer games keep their picture at an address only the store knows.
+      const known = image || ((await steam.appInfo(appId, net).catch(() => null)) || {}).image;
+      return { id, source, appId, name, image: known || header(appId) };
+    }
+    if (source === 'epic') {
+      const twin = await steamTwin(name);
+      return { id, source, appId: twin ? twin.appId : 0, name, image: twin ? header(twin.appId) : '' };
+    }
+    return { id, source, name, image: '' };
   }
 
   return {
@@ -82,64 +138,69 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
     async search(query) {
       const value = String(query || '').trim().slice(0, 200);
       if (!value) return [];
+      const asSteam = (r) => ({ id: `steam:${r.appId}`, source: 'steam', name: r.name, image: r.image });
       const appId = steam.appIdFromInput(value);
-      const results = appId ? [await steam.appInfo(appId, net)].filter(Boolean) : await steam.searchGames(value, net);
-      const tracked = new Set(store.load().games.map((g) => g.appId));
-      return results.map((r) => ({ ...r, tracked: tracked.has(r.appId) }));
+      const local = appId ? [] : riot.search(value);
+      let remote = [];
+      try {
+        remote = appId ? [await steam.appInfo(appId, net)].filter(Boolean) : await steam.searchGames(value, net);
+      } catch (err) {
+        if (!local.length) throw err;
+      }
+      const tracked = new Set(store.load().games.map((g) => g.id));
+      return [...local, ...remote.map(asSteam)].map((r) => ({ ...r, tracked: tracked.has(r.id) }));
     },
 
-    async addGame(game) {
-      const appId = game && game.appId;
-      if (!Number.isInteger(appId) || appId <= 0) return view(store.load());
-      if (store.load().games.some((g) => g.appId === appId)) return view(store.load());
-      change((data) => data.games.push(tracker.newGame({ appId, name: game.name, image: game.image }, now())));
+    /** Track one search result. Only Steam and Riot games can be found by searching. */
+    async addGame(found) {
+      const id = String((found && found.id) || '');
+      const match = id.match(/^(?:steam:[1-9]\d{0,8}|riot:(\w+))$/);
+      if (!match || (match[1] && !Object.prototype.hasOwnProperty.call(riot.GAMES, match[1]))) return view(store.load());
+      if (store.load().games.some((g) => g.id === id)) return view(store.load());
+      const source = match[1] ? 'riot' : 'steam';
+      const name = match[1] ? riot.GAMES[match[1]].name : found.name;
+      const record = await describe({ id, source, name, image: found.image });
+      change((data) => data.games.push(tracker.newGame(record, now())));
       readInstalled();
-      await check([appId]);
+      await check([id]);
       return view(store.load());
     },
 
-    async removeGame(appId) {
-      return change((data) => { data.games = data.games.filter((g) => g.appId !== appId); });
+    async removeGame(id) {
+      return change((data) => { data.games = data.games.filter((g) => g.id !== id); });
     },
 
     async importInstalled() {
       const found = findInstalled();
-      if (!found) return { error: 'NO_STEAM' };
-      const have = new Set(store.load().games.map((g) => g.appId));
-      const missing = found.filter((g) => !have.has(g.appId));
-      // Newer games keep their picture at an address only the store knows.
-      const images = new Map();
-      for (const g of missing) {
-        const info = await steam.appInfo(g.appId, net).catch(() => null);
-        images.set(g.appId, (info && info.image) || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.appId}/header.jpg`);
-      }
+      if (!found) return { error: 'NO_LAUNCHERS' };
+      const have = new Set(store.load().games.map((g) => g.id));
+      const records = [];
+      for (const g of found.filter((f) => !have.has(f.id))) records.push(await describe(g));
       change((data) => {
-        for (const g of missing) {
-          if (data.games.some((known) => known.appId === g.appId)) continue;
-          const image = images.get(g.appId);
-          data.games.push(tracker.newGame({ appId: g.appId, name: g.name, image }, now()));
+        for (const record of records) {
+          if (!data.games.some((g) => g.id === record.id)) data.games.push(tracker.newGame(record, now()));
         }
       });
       readInstalled();
-      await check(missing.map((g) => g.appId));
-      return { added: missing.length, data: view(store.load()) };
+      await check(records.map((r) => r.id));
+      return { added: records.length, data: view(store.load()) };
     },
 
     async refreshAll() {
-      readInstalled();
-      const fresh = await check(store.load().games.map((g) => g.appId));
-      return { fresh, data: view(store.load()) };
+      const updated = readInstalled();
+      const patched = await check(store.load().games.map((g) => g.id));
+      return { fresh: [...new Set([...updated, ...patched])], data: view(store.load()) };
     },
 
     /** One game, or every game when no id is given. */
-    async markSeen(appId) {
+    async markSeen(id) {
       return change((data) => {
-        data.games = data.games.map((g) => (appId === undefined || appId === null || g.appId === appId ? tracker.markSeen(g, now()) : g));
+        data.games = data.games.map((g) => (id === undefined || id === null || g.id === id ? tracker.markSeen(g, now()) : g));
       });
     },
 
-    async togglePin(appId) {
-      return change((data) => replace(data, appId, (g) => ({ ...g, pinned: !g.pinned })));
+    async togglePin(id) {
+      return change((data) => replace(data, id, (g) => ({ ...g, pinned: !g.pinned })));
     },
 
     async saveSettings(patch) {

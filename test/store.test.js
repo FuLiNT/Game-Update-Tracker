@@ -54,3 +54,13 @@ test('sanitize keeps only known fields and valid values', () => {
   assert.strictEqual(out.games[0].image, '');
   assert.deepStrictEqual(out.games[0].patches[0], { id: '1', title: 't', url: '', date: '2026-01-01T00:00:00.000Z', text: 'x' });
 });
+
+test('games saved before other launchers existed become Steam games', () => {
+  const [game] = sanitize({ games: [{ appId: 730, name: 'CS' }] }).games;
+  assert.deepStrictEqual([game.id, game.source, game.appId], ['steam:730', 'steam', 730]);
+});
+
+test('ids of other launchers are checked', () => {
+  const games = ['riot:lol', 'riot:nope', 'riot:constructor', 'epic:Ab_1', 'gog:1', 'epic:../x'].map((id) => ({ id }));
+  assert.deepStrictEqual(sanitize({ games }).games.map((g) => g.id), ['riot:lol', 'epic:Ab_1']);
+});
