@@ -8,6 +8,7 @@ const blizzard = require('./blizzard');
 const minecraft = require('./minecraft');
 const gog = require('./gog');
 const feed = require('./feed');
+const itch = require('./itch');
 
 // A catalogued source has `games`; its ids are only those.
 const catalogued = (source) => ({
@@ -21,6 +22,11 @@ const TABLE = {
   blizzard: { ...catalogued(blizzard), news: (game, lang, net) => blizzard.fetchNews(game.id.slice(9), net) },
   minecraft: { ...catalogued(minecraft), news: (game, lang, net) => minecraft.fetchNews('java', net) },
   gog: { search: gog.search, news: (game, lang, net) => gog.fetchNews(game.id.slice(4), net) },
+  itch: {
+    search: itch.search,
+    news: (game, lang, net) => itch.fetchNews(game.id.slice(5), net),
+    page: (game) => itch.pageUrl(game.id.slice(5)),
+  },
   rss: { news: (game, lang, net) => feed.fetchNews(game.feed, net), page: () => '' },
   // Installed-game launchers with no notes of their own.
   epic: {},
@@ -33,7 +39,7 @@ const TABLE = {
 /** Launchers whose games borrow the notes of the Steam game with the same name. */
 const TWINNED = new Set(['epic', 'ea', 'ubisoft', 'rockstar', 'xbox']);
 /** Launchers where a changed installed version counts as an update. */
-const VERSIONED = new Set(['epic', 'xbox']);
+const VERSIONED = new Set(['epic', 'xbox', 'itch']);
 
 const HOSTS = [
   ...Object.values(riot.GAMES).map((g) => new URL(g.site).hostname),

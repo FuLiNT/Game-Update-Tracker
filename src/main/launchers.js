@@ -5,8 +5,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 const { GAMES: BLIZZARD } = require('./sources/blizzard');
+const { idFromUrl } = require('./sources/itch');
 
 const UNINSTALL = 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall';
 
@@ -124,4 +126,27 @@ function minecraft(appData) {
   return [game('minecraft', 'java', 'Minecraft: Java Edition')];
 }
 
-module.exports = { slug, regEntries, gog, ubisoft, battlenet, ea, rockstar, xbox, minecraft };
+// Only the app's default install folder; other folders are listed in its database alone.
+/** @param {string} appData */
+function itch(appData) {
+  const dir = path.join(appData, 'itch', 'apps');
+  const names = folders(dir);
+  if (!names) return null;
+  return names.flatMap((name) => {
+    try {
+      const receipt = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, name, '.itch', 'receipt.json.gz'))));
+      const id = idFromUrl(receipt.game && receipt.game.url);
+      if (!id) return [];
+      const build = receipt.build || {};
+      return [{
+        id, source: 'itch', name: String(receipt.game.title || name),
+        version: String(build.userVersion || build.version || ''),
+        updatedAt: String(build.updatedAt || (receipt.upload || {}).updatedAt || ''),
+      }];
+    } catch (err) {
+      return []; // not installed by the itch app
+    }
+  });
+}
+
+module.exports = { slug, regEntries, gog, ubisoft, battlenet, ea, rockstar, xbox, minecraft, itch };

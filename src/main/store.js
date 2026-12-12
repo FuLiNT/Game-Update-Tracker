@@ -81,7 +81,7 @@ function identify(raw) {
   if (games && !Object.prototype.hasOwnProperty.call(games, key)) return null;
   if (source === 'rss' && !web(raw.feed)) return null;
   // A game of another launcher may carry the Steam app its patch notes are read from.
-  return { id, source, appId: games || source === 'gog' || source === 'rss' ? 0 : appId };
+  return { id, source, appId: games || source === 'gog' || source === 'itch' || source === 'rss' ? 0 : appId };
 }
 
 function sanitize(raw) {

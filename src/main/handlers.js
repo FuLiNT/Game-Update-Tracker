@@ -4,6 +4,7 @@
 const steam = require('./sources/steam');
 const SOURCES = require('./sources');
 const feeds = require('./sources/feed');
+const itch = require('./sources/itch');
 const tracker = require('./tracker');
 const { sanitize } = require('./store');
 
@@ -134,6 +135,10 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       const twin = await steamTwin(name);
       return { id, source, appId: twin ? twin.appId : 0, name, image: twin ? header(twin.appId) : '' };
     }
+    if (source === 'itch' && !image) {
+      const info = await itch.gameInfo(id.slice(5), net).catch(() => null);
+      return { id, source, name, image: info ? info.image : '' };
+    }
     return { id, source, name, image: image || '', feed };
   }
 
@@ -150,18 +155,25 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       const asSteam = (r) => ({ id: `steam:${r.appId}`, source: 'steam', name: r.name, image: r.image });
       const appId = steam.appIdFromInput(value);
       if (appId) return mark([await steam.appInfo(appId, net)].filter(Boolean).map(asSteam));
+      const itchId = itch.idFromUrl(value);
+      if (itchId) {
+        const info = await itch.gameInfo(itchId.slice(5), net);
+        return mark([{ id: itchId, source: 'itch', ...info }]);
+      }
       // Any other web address is taken to be a feed to follow.
       if (/^https:\/\//i.test(value)) {
         const { title } = await feeds.read(value, net);
         return mark([{ id: SOURCES.feedId(value), source: 'rss', name: title || new URL(value).hostname, image: '', feed: value }]);
       }
       const local = SOURCES.search(value);
-      const [steamHits, gogHits] = await Promise.allSettled([steam.searchGames(value, net), SOURCES.of('gog').search(value, net)]);
+      const [steamHits, ...storeHits] = await Promise.allSettled([
+        steam.searchGames(value, net), SOURCES.of('gog').search(value, net), itch.search(value, net),
+      ]);
       if (steamHits.status === 'rejected' && !local.length) throw steamHits.reason;
       return mark([
         ...local,
         ...(steamHits.status === 'fulfilled' ? steamHits.value.map(asSteam) : []),
-        ...(gogHits.status === 'fulfilled' ? gogHits.value : []),
+        ...storeHits.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
       ]);
     },
 
@@ -175,6 +187,7 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       if (source === 'steam' && /^[1-9]\d{0,8}$/.test(key)) record = { id, source, name: found.name, image: found.image };
       else if (own && own.games && Object.prototype.hasOwnProperty.call(own.games, key)) record = { id, source, name: own.games[key].name };
       else if (source === 'gog' && /^\d{1,12}$/.test(key)) record = { id, source, name: found.name, image: found.image };
+      else if (source === 'itch' && itch.idFromUrl(itch.pageUrl(key)) === id) record = { id, source, name: found.name, image: found.image };
       else if (source === 'rss' && /^https:\/\//i.test(found.feed || '') && id === SOURCES.feedId(found.feed)) record = { id, source, name: found.name, feed: found.feed };
       if (!record || store.load().games.some((g) => g.id === id)) return view(store.load());
       const described = await describe(record);
@@ -246,7 +259,7 @@ function createHandlers({ store, fetchFn, now, openExternal, findInstalled }) {
       if (url.protocol !== 'https:') return;
       // Feeds live anywhere, so an address the app itself stored is fine too.
       const stored = () => store.load().games.some((g) => [...g.patches, ...g.news].some((i) => i.url === String(raw)));
-      if (HOSTS.has(url.hostname) || stored()) await openExternal(url.href);
+      if (HOSTS.has(url.hostname) || url.hostname.endsWith('.itch.io') || stored()) await openExternal(url.href);
     },
 
     async exportBackup() {

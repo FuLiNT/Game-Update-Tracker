@@ -112,6 +112,7 @@ function start() {
         launchers.rockstar(process.env.ProgramFiles || 'C:\\Program Files'),
         launchers.xbox('CDEFGH'.split('').map((letter) => `${letter}:\\`)),
         launchers.minecraft(app.getPath('appData')),
+        launchers.itch(app.getPath('appData')),
       ].filter(Boolean);
       return lists.length ? lists.flat() : null;
     },

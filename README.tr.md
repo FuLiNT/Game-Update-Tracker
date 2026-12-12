@@ -25,6 +25,7 @@ Farklı oyun uygulamalarındaki oyunlarına en son ne zaman yama geldiğini ve n
 | World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard'ın haberleri | Windows'un yüklü programlar listesi |
 | Minecraft: Java Edition | Mojang başlatıcısının akışı (tam sürümler) | `.minecraft` klasörü |
 | GOG | her oyunun değişiklik günlüğü | kayıt defteri |
+| itch.io (ada göre arama veya oyun sayfası linki) | oyunun devlog yazıları | itch uygulamasının varsayılan kurulum klasörü |
 | Epic, EA app, Ubisoft Connect, Rockstar, Xbox | kendi kaynakları yok; aynı adlı Steam oyununun notları | her uygulamanın klasörleri veya kayıt defteri |
 | Diğer her şey | arama kutusuna yapıştırdığın RSS veya Atom adresi | |
 
@@ -53,7 +54,8 @@ Oyunlar ve ayarlar `%APPDATA%\game-update-tracker\tracker-data.json` dosyasında
 - Notu olmayan Epic ve Xbox oyunlarında tek işaret yüklü sürümün değişmesidir; Steam'de karşılığı olmayan EA, Ubisoft ve Rockstar oyunlarında bir şey görünmez.
 - Epic, GOG, EA, Ubisoft, Rockstar, Xbox ve Battle.net yüklü oyun tespiti yalnız örnek dosyalarla denendi.
 - Başlığında tarih olmayan GOG değişiklik günlüğü kaydı atlanır.
-- Riot, Blizzard ile Steam ve GOG mağaza aramalarının resmi açık API'si yok; orada yapılacak bir yenileme o kısımları bozar.
+- Devlog'u olmayan itch.io oyunlarında not görünmez; itch uygulamasının varsayılan klasörü dışına kurulan oyunlar bulunmaz.
+- Riot, Blizzard ile Steam, GOG ve itch.io aramalarının resmi açık API'si yok; orada yapılacak bir yenileme o kısımları bozar.
 - Yalnız Windows.
 
 ## Lisans

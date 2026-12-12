@@ -8,7 +8,7 @@ const defaultFetch = createRateLimitedFetch(createFetchWithTimeout());
 
 async function request(url, deps = {}) {
   const res = await (deps.fetch || defaultFetch)(String(url));
-  if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`${new URL(url).hostname} answered ${res.status}`), { status: res.status });
   return res;
 }
 

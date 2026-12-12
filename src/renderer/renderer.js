@@ -21,7 +21,7 @@
   const CHECKS = ['autoRefresh', 'titleFallback', 'background', 'startWithWindows'];
   const SOURCE_NAMES = {
     steam: 'Steam', riot: 'Riot', epic: 'Epic', blizzard: 'Battle.net', gog: 'GOG', xbox: 'Xbox', ea: 'EA',
-    ubisoft: 'Ubisoft', rockstar: 'Rockstar', minecraft: 'Minecraft', rss: 'RSS',
+    ubisoft: 'Ubisoft', rockstar: 'Rockstar', minecraft: 'Minecraft', itch: 'itch.io', rss: 'RSS',
   };
   const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' };
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');

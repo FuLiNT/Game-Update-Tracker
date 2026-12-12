@@ -17,6 +17,11 @@ function setup({ installed = [], patches = {}, down = new Set() } = {}) {
   const fetchFn = async (raw) => {
     const url = new URL(raw);
     if (world.hold) await world.hold;
+    if (url.hostname === 'itch.io') return { ok: true, status: 200, text: async () => '' };
+    if (url.hostname === 'a.itch.io') {
+      const rss = '<rss><channel><item><title>Update</title><link>https://a.itch.io/one/devlog/1</link><pubDate>Fri, 02 Jan 2026 00:00:00 +0000</pubDate></item></channel></rss>';
+      return { ok: true, status: 200, text: async () => rss, json: async () => ({ title: 'One', cover_image: 'https://img.itch.zone/x.png' }) };
+    }
     if (url.hostname === 'example.com') {
       const xml = '<rss><channel><title>My Feed</title><item><title>Version 2</title><link>https://example.com/2</link><pubDate>Fri, 02 Jan 2026 00:00:00 +0000</pubDate></item></channel></rss>';
       return { ok: true, status: 200, text: async () => xml };
@@ -253,4 +258,15 @@ test('installed games of other launchers take Steam notes by name', async () => 
   const { handlers } = setup({ installed: [ea], patches: { 7: [5] } });
   const { data } = await handlers.importInstalled();
   assert.deepStrictEqual([data.games[0].appId, data.games[0].patches.length], [7, 1]);
+});
+
+test('an itch.io link is added as a game whose pages can be opened', async () => {
+  const { handlers, opened } = setup();
+  const [found] = await handlers.search('https://a.itch.io/one');
+  assert.deepStrictEqual([found.id, found.name], ['itch:a.one', 'One']);
+  const [game] = (await handlers.addGame(found)).games;
+  assert.deepStrictEqual([game.page, game.error, game.patches.length], ['https://a.itch.io/one', '', 1]);
+  await handlers.openUrl(game.page);
+  await handlers.openUrl('https://itch.io.evil.com/x');
+  assert.deepStrictEqual(opened, ['https://a.itch.io/one']);
 });

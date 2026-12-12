@@ -69,4 +69,4 @@ async function xboxNews(name, deps = {}) {
   return { patches: [], news: items.filter((i) => i.title.toLowerCase().includes(needle)).slice(0, 10) };
 }
 
-module.exports = { parse, read, fetchNews, xboxNews };
+module.exports = { words, parse, read, fetchNews, xboxNews };

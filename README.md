@@ -30,6 +30,7 @@ A Windows desktop app that shows when your games were last patched and what chan
 | World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard's news | Windows' installed programs |
 | Minecraft: Java Edition | Mojang's launcher feed (releases) | the `.minecraft` folder |
 | GOG | each game's changelog | the registry |
+| itch.io (name search or game page link) | the game's devlog posts | the itch app's default install folder |
 | Epic, EA app, Ubisoft Connect, Rockstar, Xbox | none of their own; Steam's notes for a game with the same name | each launcher's folders or registry |
 | Anything else | an RSS or Atom address you paste into the search box | |
 
@@ -58,7 +59,8 @@ Games and settings are stored in `%APPDATA%\game-update-tracker\tracker-data.jso
 - For Epic and Xbox games without notes, a changed installed version is the only sign of an update; EA, Ubisoft and Rockstar games without a Steam namesake show nothing.
 - Epic, GOG, EA, Ubisoft, Rockstar, Xbox and Battle.net detection of installed games has been tested with sample files only.
 - A GOG changelog entry without a date in its heading is left out.
-- Riot, Blizzard and the Steam and GOG store searches have no official public API; a redesign there would break those parts.
+- itch.io games without a devlog show no notes; games installed outside the itch app's default folder are not found.
+- Riot, Blizzard and the Steam, GOG and itch.io searches have no official public API; a redesign there would break those parts.
 - Windows only.
 
 ## License
