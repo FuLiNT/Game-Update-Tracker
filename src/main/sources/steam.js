@@ -85,7 +85,7 @@ async function newsFeed(appId, extra, deps) {
 async function fetchNews(appId, deps = {}) {
   const [patches, all] = await Promise.all([
     newsFeed(appId, { count: 10, tags: 'patchnotes' }, deps),
-    newsFeed(appId, { count: 10 }, deps),
+    newsFeed(appId, { count: 20 }, deps),
   ]);
   const patchIds = new Set(patches.map((p) => p.id));
   return { patches, news: all.filter((n) => !patchIds.has(n.id)) };

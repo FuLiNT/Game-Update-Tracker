@@ -53,3 +53,20 @@ test('version announcements stand in for patch notes only when a title says so',
   const tagged = { patches: [patch('p', 1)], news };
   assert.strictEqual(tracker.guessPatches(tagged), tagged);
 });
+
+test('guessPatches: tags left behind years ago give way to newer releases named in titles', () => {
+  const item = (id, date, title) => ({ id, title, date: `${date}T00:00:00.000Z`, url: '', text: '' });
+  const tagged = [item('old', '2016-11-15', '1.3.4 is LIVE!')];
+  const news = [
+    item('a', '2026-11-26', 'State of the Game - November 2026'),
+    item('b', '2026-11-24', 'Terraria 1.4.6: Crossplay Phase One Launches Today!'),
+    item('c', '2026-08-19', 'Terraria 1.4.5.7 - Out Now for PC!'),
+    item('d', '2026-06-01', 'Sale ends 26.11.2026'),
+  ];
+  const out = tracker.guessPatches({ patches: tagged, news });
+  assert.deepStrictEqual([out.patches.map((p) => p.id), out.news.map((p) => p.id), out.guessed], [['b', 'c', 'old'], ['a', 'd'], true]);
+
+  // A developer who tags a recent patch is believed: a later announcement does not override it.
+  const current = { patches: [item('new', '2026-08-01', 'Patch')], news };
+  assert.strictEqual(tracker.guessPatches(current), current);
+});

@@ -29,7 +29,7 @@ A Windows desktop app that shows when your games were last patched and what chan
 
 | Games | Patch notes | Installed games read from |
 |---|---|---|
-| Steam | announcements tagged as patch notes, or else titled as an update | Steam's app manifests |
+| Steam | announcements tagged as patch notes; when those are missing or old, ones titled as an update | Steam's app manifests |
 | League of Legends, VALORANT, Teamfight Tactics | Riot's news pages | the Riot client's files |
 | World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard's news | Windows' installed programs |
 | Minecraft: Java Edition | Mojang's launcher feed (releases) | the `.minecraft` folder |

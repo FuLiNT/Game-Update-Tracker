@@ -24,7 +24,7 @@ Farklı oyun uygulamalarındaki oyunlarına en son ne zaman yama geldiğini ve n
 
 | Oyunlar | Yama notları | Yüklü oyunlar nereden okunuyor |
 |---|---|---|
-| Steam | yama notu etiketli duyurular, yoksa başlığında güncelleme yazanlar | Steam'in uygulama dosyaları |
+| Steam | yama notu etiketli duyurular; yoksa ya da eskiyse başlığı güncelleme olanlar | Steam'in uygulama dosyaları |
 | League of Legends, VALORANT, Teamfight Tactics | Riot'un haber sayfaları | Riot istemcisinin dosyaları |
 | World of Warcraft, Overwatch, Diablo IV, Hearthstone, StarCraft II | Blizzard'ın haberleri | Windows'un yüklü programlar listesi |
 | Minecraft: Java Edition | Mojang başlatıcısının akışı (tam sürümler) | `.minecraft` klasörü |
