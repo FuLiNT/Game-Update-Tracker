@@ -1,6 +1,6 @@
 {
   "name": "game-update-tracker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows when your games were last patched and what changed, across launchers.",
   "author": "FuLiNT",
   "keywords": [
